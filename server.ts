@@ -30,15 +30,32 @@ let adminDb: FirebaseFirestore.Firestore;
 let adminAuth: any;
 
 try {
+  let credential;
+  if (process.env.FIREBASE_SERVICE_ACCOUNT_KEY) {
+    try {
+      const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_KEY);
+      credential = admin.cert(serviceAccount);
+      console.log("Firebase Admin loaded credential from FIREBASE_SERVICE_ACCOUNT_KEY");
+    } catch (e) {
+      console.error("Failed to parse FIREBASE_SERVICE_ACCOUNT_KEY JSON", e);
+    }
+  }
+
   const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
   if (fs.existsSync(configPath)) {
     const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-    adminApp = admin.initializeApp({ projectId: config.projectId });
+    const appConfig: any = { projectId: config.projectId };
+    if (credential) appConfig.credential = credential;
+    
+    adminApp = admin.initializeApp(appConfig);
     adminDb = getFirestore(adminApp, config.firestoreDatabaseId || "ai-studio-902ce2b4-017e-462e-80cf-8eb047a66a1d");
     adminAuth = getAuth(adminApp);
     console.log("Firebase Admin Initialized from config");
   } else {
-    adminApp = admin.initializeApp();
+    const appConfig: any = {};
+    if (credential) appConfig.credential = credential;
+    
+    adminApp = admin.initializeApp(appConfig);
     adminDb = getFirestore(adminApp);
     adminAuth = getAuth(adminApp);
     console.log("Firebase Admin Initialized (default)");
@@ -48,8 +65,19 @@ try {
 }
 
 // In-memory challenge storage for WebAuthn (use Redis/Firestore in true prod)
-const userChallenges: { [userId: string]: string } = {};
-const authChallenges: { [challengeId: string]: string } = {}; // Mapping challenge to random string for auth
+const userChallenges: { [userId: string]: { challenge: string, expires: number } } = {};
+const authChallenges: { [challengeId: string]: { challenge: string, expires: number } } = {};
+
+// TTL Cleanup interval
+setInterval(() => {
+  const now = Date.now();
+  for (const [uid, data] of Object.entries(userChallenges)) {
+     if (now > data.expires) delete userChallenges[uid];
+  }
+  for (const [cid, data] of Object.entries(authChallenges)) {
+     if (now > data.expires) delete authChallenges[cid];
+  }
+}, 60000);
 
 const rpName = 'FinX';
 
@@ -57,7 +85,7 @@ const app = express();
 app.set("trust proxy", 1);
 app.use(express.json({ limit: "15mb" }));
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT || 3000);
 
 // Initialize Gemini Client safely
 let ai: GoogleGenAI | null = null;
@@ -188,6 +216,9 @@ What would you like to explore today?
 
 // Auth Middleware
 async function authenticate(req: express.Request, res: express.Response, next: express.NextFunction) {
+  if (!adminAuth || !adminDb) {
+    return res.status(503).json({ error: "Firebase Admin is not configured. Service unavailable." });
+  }
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     return res.status(401).json({ error: "Unauthorized" });
@@ -222,25 +253,38 @@ const aiLimiter = rateLimit({
 async function checkQuota(req: express.Request, res: express.Response, next: express.NextFunction) {
   const user = (req as any).user;
   try {
-    const userDoc = await adminDb.collection("users").doc(user.uid).get();
+    const userRef = adminDb.collection("users").doc(user.uid);
+    const usageRef = userRef.collection("usage").doc("ai");
+    
+    // Optimistic reservation
+    await usageRef.set({ count: FieldValue.increment(1) }, { merge: true });
+    const usageDoc = await usageRef.get();
+    const currentUsage = usageDoc.data()?.count || 1;
+
+    const userDoc = await userRef.get();
     const sub = userDoc.data()?.subscription?.plan || "free";
     
     // Simplistic quota mapping
     const aiLimit = sub === "free" ? 10 : (sub === "premium" ? 100 : 9999);
-    const usageDoc = await adminDb.collection("users").doc(user.uid).collection("usage").doc("ai").get();
-    const currentUsage = usageDoc.data()?.count || 0;
     
-    if (currentUsage >= aiLimit) {
+    if (currentUsage > aiLimit) {
+      await usageRef.set({ count: FieldValue.increment(-1) }, { merge: true });
       return res.status(403).json({ error: "Subscription plan AI usage limit reached." });
     }
     
-    // Increment usage
-    await adminDb.collection("users").doc(user.uid).collection("usage").doc("ai").set({
-      count: FieldValue.increment(1)
-    }, { merge: true });
+    // Refund on failure
+    res.on('finish', () => {
+      if (res.statusCode >= 400 && res.statusCode !== 429) { // Don't refund rate limits if they hit logic, but wait, 400+ means failure, refund it.
+        usageRef.set({ count: FieldValue.increment(-1) }, { merge: true }).catch(console.error);
+      }
+    });
     
     next();
-  } catch (error) {
+  } catch (error: any) {
+    if (error.code === 7 && process.env.NODE_ENV !== 'production') {
+      console.warn("Dev mode: Bypassing quota check due to missing Firestore permissions (PERMISSION_DENIED). Configure FIREBASE_SERVICE_ACCOUNT_KEY in .env to enable quota.");
+      return next();
+    }
     console.error("Quota check failed", error);
     return res.status(500).json({ error: "Internal server error" });
   }
@@ -255,16 +299,24 @@ app.post("/api/upgrade", apiLimiter, authenticate, async (req, res) => {
     return res.status(400).json({ error: "Invalid plan" });
   }
 
+  if (plan === "premium" || plan === "elite") {
+    return res.status(402).json({ error: "Payment provider is not configured yet. Upgrades are disabled in this environment." });
+  }
+
   try {
     await adminDb.collection("users").doc(uid).set({
       subscription: {
-        plan,
+        plan: "free",
         status: "active",
         currentPeriodEnd: Date.now() + 30 * 24 * 60 * 60 * 1000
       }
     }, { merge: true });
-    res.json({ success: true, plan });
-  } catch (error) {
+    res.json({ success: true, plan: "free" });
+  } catch (error: any) {
+    if (error.code === 7 && process.env.NODE_ENV !== 'production') {
+       console.warn("Dev mode: Bypassing upgrade check due to missing Firestore permissions (PERMISSION_DENIED).");
+       return res.json({ success: true, plan: "free" });
+    }
     console.error("Failed to upgrade plan", error);
     res.status(500).json({ error: "Internal server error" });
   }
@@ -285,7 +337,8 @@ app.get("/api/webauthn/generate-registration-options", apiLimiter, authenticate,
        };
     });
 
-    const rpID = req.hostname;
+    const rpID = process.env.RP_ID || req.hostname;
+    const rpName = "FinX Passkeys";
 
     const options = await generateRegistrationOptions({
       rpName,
@@ -301,9 +354,12 @@ app.get("/api/webauthn/generate-registration-options", apiLimiter, authenticate,
       },
     });
 
-    userChallenges[user.uid] = options.challenge;
+    userChallenges[user.uid] = { challenge: options.challenge, expires: Date.now() + 5 * 60000 };
     res.json(options);
-  } catch (error) {
+  } catch (error: any) {
+    if (error.code === 7 && process.env.NODE_ENV !== 'production') {
+      return res.status(403).json({ error: "Dev mode: Firestore PERMISSION_DENIED. Configure FIREBASE_SERVICE_ACCOUNT_KEY in .env to enable WebAuthn." });
+    }
     console.error(error);
     res.status(500).json({ error: "Failed to generate options" });
   }
@@ -312,14 +368,15 @@ app.get("/api/webauthn/generate-registration-options", apiLimiter, authenticate,
 app.post("/api/webauthn/verify-registration", apiLimiter, authenticate, async (req, res) => {
   const user = (req as any).user;
   const body = req.body;
-  const expectedChallenge = userChallenges[user.uid];
-
-  if (!expectedChallenge) {
-    return res.status(400).json({ error: "No challenge found" });
+  const challengeData = userChallenges[user.uid];
+  
+  if (!challengeData || Date.now() > challengeData.expires) {
+    return res.status(400).json({ error: "No challenge found or challenge expired" });
   }
+  const expectedChallenge = challengeData.challenge;
 
-  const rpID = req.hostname;
-  const origin = req.protocol + "://" + req.get('host');
+  const rpID = process.env.RP_ID || req.hostname;
+  const origin = process.env.APP_ORIGIN || (req.protocol + "://" + req.get('host'));
 
   try {
     const verification = await verifyRegistrationResponse({
@@ -352,7 +409,10 @@ app.post("/api/webauthn/verify-registration", apiLimiter, authenticate, async (r
     } else {
       res.status(400).json({ error: "Verification failed" });
     }
-  } catch (error) {
+  } catch (error: any) {
+    if (error.code === 7 && process.env.NODE_ENV !== 'production') {
+      return res.status(403).json({ error: "Dev mode: Firestore PERMISSION_DENIED. Configure FIREBASE_SERVICE_ACCOUNT_KEY in .env to enable WebAuthn." });
+    }
     console.error(error);
     res.status(400).json({ error: "Verification failed" });
   }
@@ -360,14 +420,14 @@ app.post("/api/webauthn/verify-registration", apiLimiter, authenticate, async (r
 
 app.get("/api/webauthn/generate-authentication-options", apiLimiter, async (req, res) => {
   try {
-    const rpID = req.hostname;
+    const rpID = process.env.RP_ID || req.hostname;
     const options = await generateAuthenticationOptions({
       rpID,
       userVerification: 'required',
     });
 
     // We store challenge loosely, we will verify it upon receipt
-    authChallenges[options.challenge] = options.challenge;
+    authChallenges[options.challenge] = { challenge: options.challenge, expires: Date.now() + 5 * 60000 };
     res.json(options);
   } catch (error) {
     console.error(error);
@@ -379,12 +439,6 @@ app.post("/api/webauthn/verify-authentication", apiLimiter, async (req, res) => 
   const body = req.body;
   
   try {
-    const challenge = authChallenges[body.challenge]; 
-    // Wait, the client sends back the body which has the base64url encoded challenge in clientDataJSON. 
-    // Wait, simplewebauthn handles looking up the expectedChallenge if we provide it.
-    // For discoverable credentials, we don't know the user beforehand. 
-    // We just read `body.userHandle` to find who they claim to be!
-    
     if (!body.response.userHandle) {
        return res.status(400).json({ error: "No userHandle returned by authenticator" });
     }
@@ -404,20 +458,16 @@ app.post("/api/webauthn/verify-authentication", apiLimiter, async (req, res) => 
     const passkey = passkeyDoc.data()!;
     const credentialPublicKey = Buffer.from(passkey.publicKey, 'base64');
     
-    // The challenge should be in our memory 
-    // Actually, simplewebauthn expects us to provide `expectedChallenge`.
-    // The client doesn't send the expected challenge explicitly in the root body, it's inside response.clientDataJSON.
-    // Wait, for our simple in-memory store, maybe we should just allow the client to pass the expectedChallenge in the body for lookup, or decode it from clientDataJSON.
-    // Let's decode clientDataJSON to get the challenge.
     const clientDataJSON = JSON.parse(Buffer.from(body.response.clientDataJSON, 'base64url').toString('utf8'));
-    const expectedChallenge = authChallenges[clientDataJSON.challenge];
+    const challengeData = authChallenges[clientDataJSON.challenge];
 
-    if (!expectedChallenge) {
+    if (!challengeData || Date.now() > challengeData.expires) {
        return res.status(400).json({ error: "Challenge expired or invalid" });
     }
+    const expectedChallenge = challengeData.challenge;
 
-    const rpID = req.hostname;
-    const origin = req.protocol + "://" + req.get('host');
+    const rpID = process.env.RP_ID || req.hostname;
+    const origin = process.env.APP_ORIGIN || (req.protocol + "://" + req.get('host'));
 
     const verification = await verifyAuthenticationResponse({
       response: body,
@@ -443,7 +493,10 @@ app.post("/api/webauthn/verify-authentication", apiLimiter, async (req, res) => 
     } else {
       res.status(400).json({ error: "Verification failed" });
     }
-  } catch (error) {
+  } catch (error: any) {
+    if (error.code === 7 && process.env.NODE_ENV !== 'production') {
+      return res.status(403).json({ error: "Dev mode: Firestore PERMISSION_DENIED. Configure FIREBASE_SERVICE_ACCOUNT_KEY in .env to enable WebAuthn." });
+    }
     console.error(error);
     res.status(400).json({ error: "Verification failed" });
   }
@@ -604,6 +657,31 @@ app.post("/api/coach-stream", apiLimiter, aiLimiter, authenticate, checkQuota, a
       lowerText.includes("سيرة") ||
       lowerText.includes("work");
 
+    let requestedJobCount = 5;
+    if (isCareerSearch) {
+      const numberWords: Record<string, number> = {
+         'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5,
+         'six': 6, 'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10,
+         'واحد': 1, 'واحدة': 1, 'اثنين': 2, 'اثنان': 2, 'ثلاث': 3, 'ثلاثة': 3,
+         'اربع': 4, 'أربع': 4, 'أربعة': 4, 'اربعة': 4,
+         'خمس': 5, 'خمسة': 5, 'ست': 6, 'ستة': 6, 'سبع': 7, 'سبعة': 7,
+         'ثمان': 8, 'ثماني': 8, 'ثمانية': 8, 'تسع': 9, 'تسعة': 9,
+         'عشر': 10, 'عشرة': 10
+      };
+      const numMatch = lowerText.match(/(?:^|[\s،,])(\d+|one|two|three|four|five|six|seven|eight|nine|ten|واحد|واحدة|اثنين|اثنان|ثلاث|ثلاثة|اربع|أربع|أربعة|اربعة|خمس|خمسة|ست|ستة|سبع|سبعة|ثمان|ثماني|ثمانية|تسع|تسعة|عشر|عشرة)(?:[\s.,!؟]|$)/i);
+      if (numMatch && numMatch[1]) {
+        const matchedStr = numMatch[1].toLowerCase();
+        if (numberWords[matchedStr]) {
+            requestedJobCount = numberWords[matchedStr];
+        } else {
+            requestedJobCount = parseInt(matchedStr, 10);
+        }
+      }
+      if (requestedJobCount > 10) requestedJobCount = 10;
+      if (requestedJobCount < 1) requestedJobCount = 1;
+    }
+
+    let audioValidationError = "";
     
     if (hasAttachments) {
       console.log(`[Diagnostics] Received ${attachments.length} attachment(s).`);
@@ -612,14 +690,19 @@ app.post("/api/coach-stream", apiLimiter, aiLimiter, authenticate, checkQuota, a
         const mType = att.mimeType ? att.mimeType.toLowerCase() : "";
         console.log(`[Diagnostics] Attachment ${index + 1}: Name="${att.name}", MimeType="${att.mimeType}", Size=${att.data ? att.data.length : 0} bytes`);
 
+        const isAudio = mType.startsWith("audio/");
         const isExplicitCvName =
           name.includes("cv") ||
           name.includes("resume") ||
           name.includes("سيرة") ||
           name.includes("work");
         
-        // If they uploaded a generic document and asked no text or asked about jobs, treat as general file that could be a CV
-        if (isExplicitCvName || isCareerSearch || userText.trim() === "") {
+        if (isAudio) {
+           const isSupportedAudio = mType.includes("webm") || mType.includes("mp3") || mType.includes("wav") || mType.includes("m4a") || mType.includes("ogg") || mType.includes("mpeg") || mType.includes("mp4");
+           if (!isSupportedAudio) {
+               audioValidationError = `Audio format '${mType}' is not supported. Please upload a WEBM, MP3, WAV, M4A, or OGG file.`;
+           }
+        } else if (isExplicitCvName || isCareerSearch || userText.trim() === "") {
             isCvUploaded = true;
             
             // STRICT FILE VALIDATION
@@ -629,6 +712,16 @@ app.post("/api/coach-stream", apiLimiter, aiLimiter, authenticate, checkQuota, a
             }
         }
       });
+    }
+
+    if (audioValidationError) {
+        console.log(`[Diagnostics] Audio Validation Error: ${audioValidationError}`);
+        const reply = lang === "ar" 
+           ? `عذراً، صيغة الصوت غير مدعومة. يرجى تسجيل الصوت أو رفع ملف بصيغة MP3, WAV, WEBM, أو M4A.`
+           : `I could not process the attached audio because its format is not supported. Please upload a WEBM, MP3, WAV, M4A, or OGG file.`;
+        res.write(`data: ${JSON.stringify({ text: reply })}\n\n`);
+        res.write("data: [DONE]\n\n");
+        return res.end();
     }
 
     if (formatValidationError) {
@@ -733,21 +826,24 @@ ${extraContext}
 
 4. التنسيق المطلوب (JSON JOB BLOCK):
 - لا تظهر أبداً كود JSON أو المصفوفات أو روابط URL الخام للمستخدم. 
-- يجب إرجاع كل وظيفة باستخدام البلوك البرمجي \`\`\`job حصراً.
+- طلب المستخدم ${requestedJobCount} وظائف. يجب عليك العثور على وإرجاع ${requestedJobCount} وظائف بالضبط إذا أمكن.
+- يجب إرجاع جميع الوظائف كمصفوفة (JSON Array) داخل بلوك برمجي \`\`\`job واحد فقط.
 - لخص الرسالة للمستخدم بكلمة واحدة: "تم العثور على [عدد] وظائف مطابقة لملفك المهني" ثم ابدأ بعرض الوظائف! (أو "لم يتم العثور على وظائف مطابقة حالياً." إذا لم تجد شيئاً).
 - لا تقم بطباعة تفاصيل السيرة الذاتية (الاسم، التعليم، الخ) للمستخدم كنص.
 - في حقل whyMatches اكتب سطر واحد قصير جداً يوضح سبب التوافق.
 
 \`\`\`job
-{
-  "title": "المسمى الوظيفي هنا",
-  "company": "اسم الشركة",
-  "location": "الموقع (أو Remote)",
-  "matchScore": "90",
-  "source": "المصدر (مثل LinkedIn، موقع الشركة)",
-  "url": "رابط_تطبيق_حقيقي_ومباشر_هنا",
-  "whyMatches": "سبب التوافق في سطر واحد قصير جداً"
-}
+[
+  {
+    "title": "المسمى الوظيفي هنا",
+    "company": "اسم الشركة",
+    "location": "الموقع (أو Remote)",
+    "matchScore": "90",
+    "source": "المصدر (مثل LinkedIn، موقع الشركة)",
+    "url": "رابط_تطبيق_حقيقي_ومباشر_هنا",
+    "whyMatches": "سبب التوافق في سطر واحد قصير جداً"
+  }
+]
 \`\`\`
 
 5. السيرة الذاتية (CAREER PROFILE FORMAT):
@@ -799,21 +895,24 @@ ${extraContext}
 4. RESPONSE FORMAT (JSON JOB BLOCK FORMATTING STRICT RULES):
 - NEVER display raw JSON code, JavaScript Objects, arrays, or bare URLs to the user.
 - NEVER output narrative status messages like: 'Working on it...', 'Searching LinkedIn...', 'Executing search...', 'Let me check...'.
-- For EACH job result, you MUST output it inside a \`\`\`job snippet EXACTLY as shown below.
+- The user requested ${requestedJobCount} jobs. You MUST try to find and return exactly ${requestedJobCount} jobs.
+- You MUST output ALL job results as a single JSON array inside ONE \`\`\`job snippet EXACTLY as shown below.
 - DO NOT repeat the User's CV details back to them (Name, Education, Skills, Summary, etc). Treat those as internal contextual state.
 - Keep your conversational text minimal. ALWAYS start with purely: 'تم العثور على [X] وظائف مطابقة لسيرتك الذاتية' (or 'Found X matching jobs for your CV') then IMMEDITATELY output the jobs. Do not add long paragraphs.
 - Keep 'whyMatches' to 1 very short sentence. Omit missingSkills.
 
 \`\`\`job
-{
-  "title": "Job Title Here",
-  "company": "Company Name Here",
-  "location": "Location (e.g. Remote, Jordan)",
-  "matchScore": "85",
-  "source": "Source (e.g., LinkedIn, Company Website)",
-  "url": "REAL_DIRECT_APPLICATION_URL_ONLY",
-  "whyMatches": "1 short reason why it matches"
-}
+[
+  {
+    "title": "Job Title Here",
+    "company": "Company Name Here",
+    "location": "Location (e.g. Remote, Jordan)",
+    "matchScore": "85",
+    "source": "Source (e.g., LinkedIn, Company Website)",
+    "url": "REAL_DIRECT_APPLICATION_URL_ONLY",
+    "whyMatches": "1 short reason why it matches"
+  }
+]
 \`\`\`
 
 5. CAREER PROFILE FORMAT:
@@ -1143,23 +1242,37 @@ If a CV is uploaded, you MUST extract the career profile and output it at the ve
 async function checkStatementQuota(req: express.Request, res: express.Response, next: express.NextFunction) {
   const user = (req as any).user;
   try {
-    const userDoc = await adminDb.collection("users").doc(user.uid).get();
+    const userRef = adminDb.collection("users").doc(user.uid);
+    const usageRef = userRef.collection("usage").doc("statements");
+    
+    // Optimistic reservation
+    await usageRef.set({ count: FieldValue.increment(1) }, { merge: true });
+    const usageDoc = await usageRef.get();
+    const currentUsage = usageDoc.data()?.count || 1;
+
+    const userDoc = await userRef.get();
     const sub = userDoc.data()?.subscription?.plan || "free";
     
     const statementLimit = sub === "free" ? 2 : (sub === "premium" ? 10 : 9999);
-    const usageDoc = await adminDb.collection("users").doc(user.uid).collection("usage").doc("statements").get();
-    const currentUsage = usageDoc.data()?.count || 0;
     
-    if (currentUsage >= statementLimit) {
+    if (currentUsage > statementLimit) {
+      await usageRef.set({ count: FieldValue.increment(-1) }, { merge: true });
       return res.status(403).json({ error: "Subscription plan statement limit reached." });
     }
     
-    await adminDb.collection("users").doc(user.uid).collection("usage").doc("statements").set({
-      count: FieldValue.increment(1)
-    }, { merge: true });
+    // Refund on failure
+    res.on('finish', () => {
+      if (res.statusCode >= 400 && res.statusCode !== 429) {
+        usageRef.set({ count: FieldValue.increment(-1) }, { merge: true }).catch(console.error);
+      }
+    });
     
     next();
-  } catch (error) {
+  } catch (error: any) {
+    if (error.code === 7 && process.env.NODE_ENV !== 'production') {
+      console.warn("Dev mode: Bypassing statement quota check due to missing Firestore permissions (PERMISSION_DENIED). Configure FIREBASE_SERVICE_ACCOUNT_KEY in .env to enable quota.");
+      return next();
+    }
     console.error("Statement quota check failed", error);
     return res.status(500).json({ error: "Internal server error" });
   }
@@ -1169,6 +1282,16 @@ async function checkStatementQuota(req: express.Request, res: express.Response, 
 app.post("/api/parse-statement", apiLimiter, aiLimiter, authenticate, checkStatementQuota, async (req, res) => {
   const { fileContent, fileMimeType, fileName, language } = req.body;
   const lang = language === "ar" ? "ar" : "en";
+
+  if (fileContent) {
+    if (Buffer.byteLength(fileContent, 'utf8') > 10 * 1024 * 1024) {
+      return res.status(400).json({ error: "Payload too large. Maximum size is 10MB." });
+    }
+    const allowedMimeTypes = ['application/pdf', 'text/csv', 'image/png', 'image/jpeg', 'image/webp'];
+    if (fileMimeType && !allowedMimeTypes.includes(fileMimeType)) {
+      return res.status(400).json({ error: "Unsupported file type. Only PDF, CSV, PNG, JPG, WEBP are allowed." });
+    }
+  }
 
   // Provide high quality mock default database insights
   const mockAnalysis = {
@@ -1288,6 +1411,9 @@ app.post("/api/parse-statement", apiLimiter, aiLimiter, authenticate, checkState
   };
 
   if (!ai) {
+    if (process.env.NODE_ENV === "production" && process.env.FINX_DEMO_MODE !== "true") {
+      return res.status(503).json({ success: false, error: "Real financial analysis requires AI provider configuration." });
+    }
     return res.json({
       analysis: mockAnalysis,
       success: true,
@@ -1298,7 +1424,7 @@ app.post("/api/parse-statement", apiLimiter, aiLimiter, authenticate, checkState
   try {
     // Call Gemini with Structured output
     const promptInstructions = `
-You are an expert financial analysis machine. Analyze the attached statement file data, or simulate realistic parsing if it's typical text content (Filename: ${fileName}).
+You are an expert financial analysis machine. Analyze the attached statement file data. (Filename: ${fileName}).
 Provide a comprehensive parsed outcome in the following strict JSON schema:
 {
   "monthlyIncome": number,
@@ -1312,7 +1438,8 @@ Provide a comprehensive parsed outcome in the following strict JSON schema:
 }
 
 Ensure all texts, explanations, insights, and category names are translated and naturally written in the requested language: ${lang === "ar" ? "Arabic (العربية)" : "English"}.
-If the uploaded file is a standard demo placeholder, generate incredibly polished financial health results centered on realistic mid-income values (e.g., 10k-15k total income).
+If the file cannot be parsed, return an error-like JSON response.
+Do not invent transactions, balances, statement values, or fake financial data.
     `;
 
     // Package base64 or treat as raw data
@@ -1646,6 +1773,11 @@ app.post("/api/parse-card", apiLimiter, aiLimiter, authenticate, async (req, res
   if (!imageBase64 || (Array.isArray(imageBase64) && imageBase64.length === 0)) {
     return res.status(400).json({ error: "Missing image" });
   }
+
+  const checkSize = Array.isArray(imageBase64) ? imageBase64.join("") : imageBase64;
+  if (Buffer.byteLength(checkSize, 'utf8') > 5 * 1024 * 1024) {
+    return res.status(400).json({ error: "Image too large. Maximum size is 5MB." });
+  }
   
   // High quality mock parsing if no real API key
   const mockCardResponse = {
@@ -1654,7 +1786,6 @@ app.post("/api/parse-card", apiLimiter, aiLimiter, authenticate, async (req, res
     expiryDate: "12/28",
     brand: "Visa",
     bankName: "Arab Bank",
-    cvv: "123",
     balance: "1,020"
   };
 
@@ -1664,8 +1795,8 @@ app.post("/api/parse-card", apiLimiter, aiLimiter, authenticate, async (req, res
     }
     
     const prompt = lang === "ar"
-      ? "استخرج المعلومات التالية من بطاقات الائتمان أو البنك الموجودة في هذه الصور (قد تحتوي على الوجهين الأمامي والخلفي). استجب حصريًا بصيغة JSON تحتوي على المفاتيح: cardholderName، cardNumber (يفضل ترك مسافات)، expiryDate (بتنسيق MM/YY)، brand، bankName، cvv (الرقم السري المكون من 3 أرقام إن وجد)، balance (الرصيد إن وجد). أعد JSON فقط دون أي نصوص إضافية."
-      : "Extract the following information from the credit or bank card images (may contain front and back). Respond ONLY with valid JSON containing the keys: cardholderName, cardNumber (preferably with spaces), expiryDate (in MM/YY format), brand, bankName, cvv (3-digit security code if present), balance (if present). Return ONLY the JSON object, no markdown.";
+      ? "استخرج المعلومات التالية من بطاقات الائتمان أو البنك الموجودة في هذه الصور (قد تحتوي على الوجهين الأمامي والخلفي). استجب حصريًا بصيغة JSON تحتوي على المفاتيح: cardholderName، cardNumber (يفضل ترك مسافات)، expiryDate (بتنسيق MM/YY)، brand، bankName، balance (الرصيد إن وجد). أعد JSON فقط دون أي نصوص إضافية."
+      : "Extract the following information from the credit or bank card images (may contain front and back). Respond ONLY with valid JSON containing the keys: cardholderName, cardNumber (preferably with spaces), expiryDate (in MM/YY format), brand, bankName, balance (if present). Return ONLY the JSON object, no markdown.";
 
     const images = Array.isArray(imageBase64) ? imageBase64 : [imageBase64];
     const imageParts = images.map((img: string) => ({
@@ -1696,17 +1827,23 @@ app.post("/api/parse-card", apiLimiter, aiLimiter, authenticate, async (req, res
 
     const responseText = result.text;
     const jsonMatch = responseText?.match(/\{.*\}/s);
+    let parsedData = {};
     if (jsonMatch) {
-       return res.json(JSON.parse(jsonMatch[0]));
+       parsedData = JSON.parse(jsonMatch[0]);
+    } else {
+       // Attempt parse if no match but looks like JSON
+       try {
+         parsedData = JSON.parse(responseText || "{}");
+       } catch(e) {
+         return res.json(mockCardResponse);
+       }
     }
     
-    // Attempt parse if no match but looks like JSON
-    try {
-      const parsed = JSON.parse(responseText || "{}");
-      return res.json(parsed);
-    } catch(e) {
-      return res.json(mockCardResponse);
-    }
+    // Sanitize CVV
+    if ((parsedData as any).cvv) delete (parsedData as any).cvv;
+    if ((parsedData as any).cvc) delete (parsedData as any).cvc;
+
+    return res.json(parsedData);
 
   } catch (err: any) {
     if (err?.status === 429 || err?.status === 503) {

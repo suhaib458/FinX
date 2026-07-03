@@ -169,8 +169,6 @@ export default React.memo(function VirtualCard({ activeCard, lang, isRtl, onRemo
     ? (activeCard?.cardNumber || "4092 1234 5678 9010")
     : "•••• •••• •••• " + (activeCard?.cardNumber?.slice(-4) || "4092");
 
-  const displayCvv = canSeeDetails ? (activeCard?.cvv || "123") : "***";
-
   return (
     <div className="w-full flex flex-col items-center">
       {/* Security Status Bar */}
@@ -265,10 +263,6 @@ export default React.memo(function VirtualCard({ activeCard, lang, isRtl, onRemo
               </div>
               
               <div className="flex items-center justify-between mt-auto pt-2">
-                 <div className="bg-white/10 backdrop-blur-sm px-4 py-2 rounded-lg flex items-center gap-4 border border-white/5 transition-colors">
-                    <span className="text-[10px] text-indigo-300 font-bold tracking-wider">CVV</span>
-                    <span className="font-mono text-white tracking-widest font-bold">{displayCvv}</span>
-                 </div>
                  <div className="flex flex-col items-end">
                     <span className="text-[10px] text-text-secondary uppercase tracking-wider mb-1">{isRtl ? "تاريخ الانتهاء" : "Expires"}</span>
                     <span className="text-sm font-mono font-bold text-indigo-200">{activeCard?.expiryDate || "12/28"}</span>

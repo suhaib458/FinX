@@ -58,6 +58,9 @@ export async function upgradePlan(uid: string, plan: SubscriptionPlan) {
     body: JSON.stringify({ plan })
   });
   if (!res.ok) {
+    if (res.status === 402) {
+      throw new Error("Payment provider is not configured yet. Upgrades are disabled in this environment.");
+    }
     throw new Error("Failed to upgrade plan");
   }
 }

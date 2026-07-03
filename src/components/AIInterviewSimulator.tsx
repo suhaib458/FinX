@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { User, Briefcase, ChevronRight, Play, CheckCircle, FileText, BrainCircuit, Activity, BarChart3, AlertTriangle, ArrowRight } from "lucide-react";
 import { getCareerProfile, CareerProfile } from "../lib/career";
 import { saveInterviewSession, getInterviewHistory, InterviewSession } from "../lib/interview";

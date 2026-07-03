@@ -26,7 +26,6 @@ export interface ActiveCard {
   expiryDate: string;
   brand: string;
   bankName: string;
-  cvv?: string;
   balance?: string;
 }
 

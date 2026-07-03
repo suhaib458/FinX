@@ -37,7 +37,6 @@ export default function CardScanner({ lang, onSaveCard, onCancel }: CardScannerP
   const [expiryDate, setExpiryDate] = useState("");
   const [brand, setBrand] = useState("");
   const [bankName, setBankName] = useState("");
-  const [cvv, setCvv] = useState("");
   const [balance, setBalance] = useState("");
 
   useEffect(() => {
@@ -230,7 +229,6 @@ export default function CardScanner({ lang, onSaveCard, onCancel }: CardScannerP
       setExpiryDate(data.expiryDate || "");
       setBrand(data.brand || "Visa");
       setBankName(data.bankName || "");
-      setCvv(data.cvv || "");
       setBalance(data.balance || "");
       
       setScannedData(data);
@@ -386,16 +384,7 @@ export default function CardScanner({ lang, onSaveCard, onCancel }: CardScannerP
                 </div>
              </div>
              
-             <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-text-secondary mb-1.5">{isRtl ? "الرقم السري (CVV)" : "CVV"}</label>
-                  <input 
-                    type="text" 
-                    value={cvv}
-                    onChange={(e) => setCvv(e.target.value)}
-                    className="w-full bg-bg-primary border border-border-primary rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500 transition-colors font-mono"
-                  />
-                </div>
+             <div className="grid grid-cols-1 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-text-secondary mb-1.5">{isRtl ? "الرصيد" : "Balance"}</label>
                   <input 

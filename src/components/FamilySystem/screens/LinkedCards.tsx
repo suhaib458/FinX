@@ -22,7 +22,6 @@ export default function LinkedCards() {
   const [loading, setLoading] = useState(false);
   const [cardNumber, setCardNumber] = useState('');
   const [expiry, setExpiry] = useState('');
-  const [cvv, setCvv] = useState('');
 
   const formatCardNumber = (value: string) => {
     const v = value.replace(/\s+/g, '').replace(/[^0-9]/gi, '');
@@ -44,7 +43,7 @@ export default function LinkedCards() {
     setCardNumber(formatted);
   };
 
-  const isFormValid = cardNumber.replace(/\s+/g, '').length === 16 && expiry.length === 5 && cvv.length === 3;
+  const isFormValid = cardNumber.replace(/\s+/g, '').length === 16 && expiry.length === 5;
 
   const handleAddCard = (e: React.FormEvent) => {
     e.preventDefault();
@@ -65,7 +64,6 @@ export default function LinkedCards() {
       setShowAddCard(false);
       setCardNumber('');
       setExpiry('');
-      setCvv('');
     }, 500);
   };
 
@@ -76,7 +74,6 @@ export default function LinkedCards() {
         onSaveCard={(data) => {
           if (data.cardNumber) setCardNumber(formatCardNumber(data.cardNumber));
           if (data.expiry) setExpiry(data.expiry);
-          if (data.cvc) setCvv(data.cvc);
           setShowScanner(false);
         }}
         onCancel={() => setShowScanner(false)}
@@ -185,7 +182,7 @@ export default function LinkedCards() {
                   required
                 />
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-text-primary mb-1">تاريخ الانتهاء</label>
                   <input 
@@ -201,22 +198,10 @@ export default function LinkedCards() {
                     required
                   />
                 </div>
-                <div>
-                  <label className="block text-sm font-medium text-text-primary mb-1">رمز CVV</label>
-                  <input 
-                    type="password" 
-                    value={cvv}
-                    onChange={(e) => setCvv(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                    maxLength={4}
-                    placeholder="123" 
-                    className="w-full bg-bg-secondary/50 border border-border-primary rounded-xl px-4 py-3 text-left font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all text-text-primary"
-                    required
-                  />
-                </div>
               </div>
               <button 
                 type="submit" 
-                disabled={loading || cardNumber.length < 15 || expiry.length < 5 || cvv.length < 3}
+                disabled={loading || cardNumber.length < 15 || expiry.length < 5}
                 className="w-full bg-accent-green hover:bg-emerald-700 text-white font-bold py-3.5 rounded-xl transition-all active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100 flex items-center justify-center gap-2 mt-6 shadow-md shadow-emerald-500/20"
               >
                 {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'حفظ البطاقة'}

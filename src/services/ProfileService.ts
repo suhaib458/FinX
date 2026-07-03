@@ -70,7 +70,7 @@ export class ProfileService {
   }
 
   static async removeProfilePhoto(uid: string): Promise<void> {
-    const storageRef = ref(storage, `profile-images/${uid}/avatar`);
+    const storageRef = ref(storage, `profile-images/${uid}/avatar.webp`);
     await deleteObject(storageRef).catch(e => { /* Ignore object not found */ });
     await UserRepository.updateProfilePhotoURL(uid, null);
   }

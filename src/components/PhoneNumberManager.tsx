@@ -159,6 +159,12 @@ export default function PhoneNumberManager({ lang }: PhoneNumberManagerProps) {
 
   const handleSendCode = async () => {
     setError(null);
+
+    if (import.meta.env.PROD) {
+      setError(isRtl ? "التحقق الحقيقي غير مهيأ في بيئة الإنتاج." : "Real SMS verification is not configured in production.");
+      return;
+    }
+
     // If the user already has an unverified number saved, use that. 
     // Otherwise use the inline inputs.
     const numberToVerify = prefs?.phoneNumber ? prefs.phoneNumber : `${countryCode}${phoneNumberStr}`;
@@ -176,7 +182,7 @@ export default function PhoneNumberManager({ lang }: PhoneNumberManagerProps) {
         setMockCodeSent(true);
         setIsVerifying(false);
         // Pre-fill dummy code for easier testing
-        setVerificationCode("123456");
+        setVerificationCode(import.meta.env.DEV ? "123456" : "");
       }, 1000);
     } catch (err: any) {
       console.error(err);
@@ -188,6 +194,12 @@ export default function PhoneNumberManager({ lang }: PhoneNumberManagerProps) {
   const handleVerifyCode = async () => {
     if (!mockCodeSent || !verificationCode) return;
     setError(null);
+
+    if (import.meta.env.PROD) {
+      setError(isRtl ? "التحقق الحقيقي غير مهيأ في بيئة الإنتاج." : "Real SMS verification is not configured in production.");
+      return;
+    }
+
     setIsVerifying(true);
 
     try {
@@ -326,9 +338,15 @@ export default function PhoneNumberManager({ lang }: PhoneNumberManagerProps) {
                   <p className="text-sm text-text-primary">
                     {isRtl ? `تم إرسال رمز لـ ${prefs.phoneNumber}` : `Code sent to ${prefs.phoneNumber}`}
                   </p>
-                  <div className="text-xs text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 p-2 rounded-lg mb-2">
-                    {isRtl ? "بيئة تجريبية: أدخل 123456 كرمز التحقق." : "Test Mode: Enter 123456 as the verification code."}
-                  </div>
+                  {import.meta.env.DEV ? (
+                    <div className="text-xs text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 p-2 rounded-lg mb-2">
+                      {isRtl ? "بيئة تجريبية: أدخل 123456 كرمز التحقق." : "Test Mode: Enter 123456 as the verification code."}
+                    </div>
+                  ) : (
+                    <div className="text-xs text-amber-600 dark:text-amber-400 bg-amber-500/10 p-2 rounded-lg mb-2">
+                      {isRtl ? "التحقق الحقيقي عبر الرسائل القصيرة غير مهيأ بعد." : "Real SMS verification is not configured yet."}
+                    </div>
+                  )}
                   <input
                     type="text"
                     value={verificationCode}

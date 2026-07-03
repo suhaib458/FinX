@@ -33,6 +33,7 @@ export default function SubscriptionModal({
   const [showConfirm, setShowConfirm] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [selectedPlanInfo, setSelectedPlanInfo] = useState<{id: SubscriptionPlan, name: string, price: string} | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const [isMouseDown, setIsMouseDown] = useState(false);
@@ -128,8 +129,9 @@ export default function SubscriptionModal({
         if (onSubscriptionSuccess) onSubscriptionSuccess();
         onClose();
       }, 3000);
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
+      setErrorMsg(e.message || "Failed to upgrade plan");
     }
     setActionLoading(null);
   };
@@ -200,6 +202,12 @@ export default function SubscriptionModal({
           >
             {isRtl ? "استخدام بطاقة أخرى" : "Use Another Card"}
           </button>
+
+          {errorMsg && (
+            <div className="mb-4 p-3 bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 rounded-xl text-sm text-center">
+              {errorMsg}
+            </div>
+          )}
           
           <button 
             onClick={executePurchase}
