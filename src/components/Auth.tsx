@@ -88,9 +88,13 @@ export default function Auth({ lang, user, onVerified }: AuthProps) {
         if (!phoneNumberStr || phoneNumberStr.length < 7) {
           throw new Error(isRtl ? "رقم الهاتف غير صالح." : "Invalid phone number.");
         }
-        setMode("phone_verify");
-        setMockCodeSent(true);
-        setCountdown(60);
+        const userCred = await createUserWithEmailAndPassword(auth, sanitizedEmail, password);
+        const fullNumber = `${countryCode}${phoneNumberStr.startsWith('0') ? phoneNumberStr.substring(1) : phoneNumberStr}`;
+        const docRef = doc(db, `users/${userCred.user.uid}/settings/smsPreferences`);
+        await setDoc(docRef, { phoneNumber: fullNumber, verified: false, analyzeSms: true }, { merge: true });
+        
+        // We just created the user. The context will trigger a reload, Auth will remount with user!=null.
+        return;
       } else {
         const userCred = await signInWithEmailAndPassword(auth, sanitizedEmail, password);
         
@@ -212,7 +216,17 @@ export default function Auth({ lang, user, onVerified }: AuthProps) {
       console.error("[Auth Diagnostics] Google Authentication Error:", err);
       // Ignore if the popup was closed by the user
       if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') {
-        setError(err.message || "Google Auth failed");
+        let displayError = err.message || "Google Auth failed";
+        if (err.code === 'auth/unauthorized-domain') {
+          displayError = isRtl 
+            ? "النطاق الحالي غير مصرح به. يرجى إضافة localhost أو النطاق الحالي في لوحة تحكم Firebase (Authentication -> Settings -> Authorized domains)."
+            : "Unauthorized domain. Please add localhost or your domain to Firebase Console (Authentication -> Settings -> Authorized domains).";
+        } else if (err.message?.includes('invalid') || err.code === 'auth/invalid-action-code' || err.code === 'auth/operation-not-allowed') {
+          displayError = isRtl 
+            ? "حدث خطأ في مصادقة جوجل. يرجى التأكد من تفعيل 'Google Provider' في لوحة تحكم Firebase، وأن إعدادات OAuth متطابقة."
+            : "Google Auth error. Please ensure 'Google Provider' is enabled in Firebase Console and OAuth settings are correct.";
+        }
+        setError(displayError);
       }
     } finally {
       setLoading(false);
@@ -257,15 +271,7 @@ export default function Auth({ lang, user, onVerified }: AuthProps) {
           <p className="text-sm text-text-secondary">
             {isRtl ? `تم إرسال رمز مكون من 6 أرقام إلى رقم هاتفك.` : `A 6-digit code has been sent to your phone number.`}
           </p>
-          {import.meta.env.DEV ? (
-            <div className="text-xs text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 p-2 rounded-lg">
-              {isRtl ? "بيئة تجريبية: أدخل 123456 كرمز التحقق." : "Test Mode: Enter 123456 as the verification code."}
-            </div>
-          ) : (
-            <div className="text-xs text-amber-600 dark:text-amber-400 bg-amber-500/10 p-2 rounded-lg">
-              {isRtl ? "التحقق الحقيقي عبر الرسائل القصيرة غير مهيأ بعد." : "Real SMS verification is not configured yet."}
-            </div>
-          )}
+          
           <input
             type="text"
             value={verificationCode}
@@ -278,28 +284,17 @@ export default function Auth({ lang, user, onVerified }: AuthProps) {
               setError("");
               setLoading(true);
               try {
-                if (import.meta.env.PROD) {
-                   throw new Error(isRtl ? "التحقق الحقيقي غير مهيأ في بيئة الإنتاج." : "Real SMS verification is not configured in production.");
-                }
-                // Simulate network
-                await new Promise(r => setTimeout(r, 800));
-                if (verificationCode !== "123456") {
-                  throw new Error(isRtl ? "رمز التحقق غير صحيح." : "Invalid verification code.");
-                }
-                
                 const fullNumber = `${countryCode}${phoneNumberStr.startsWith('0') ? phoneNumberStr.substring(1) : phoneNumberStr}`;
+                const token = await auth.currentUser!.getIdToken();
+                const res = await fetch("/api/phone/verify-otp", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+                  body: JSON.stringify({ phoneNumber: fullNumber, code: verificationCode })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || "Invalid verification code.");
                 
-                if (mode === "phone_verify") {
-                   const userCred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-                   const docRef = doc(db, `users/${userCred.user.uid}/settings/smsPreferences`);
-                   await setDoc(docRef, { phoneNumber: fullNumber, verified: true, verifiedAt: new Date().toISOString(), analyzeSms: true }, { merge: true });
-                } else if (mode === "google_phone_verify") {
-                   if (user) {
-                     const docRef = doc(db, `users/${user.uid}/settings/smsPreferences`);
-                     await setDoc(docRef, { phoneNumber: fullNumber, verified: true, verifiedAt: new Date().toISOString(), analyzeSms: true }, { merge: true });
-                     if (onVerified) onVerified();
-                   }
-                }
+                if (onVerified) onVerified();
               } catch(err: any) {
                 setError(err.message || "Verification failed");
               } finally {
@@ -342,7 +337,28 @@ export default function Auth({ lang, user, onVerified }: AuthProps) {
     if (mode === "google_phone_verify" && !mockCodeSent) {
       // User signed in with Google, but hasn't entered a phone number yet
       return (
-        <form onSubmit={(e) => { e.preventDefault(); setError(""); setMockCodeSent(true); setCountdown(60); }} className="space-y-4">
+        <form onSubmit={async (e) => { 
+          e.preventDefault(); 
+          setError(""); 
+          setLoading(true);
+          try {
+            const fullNumber = `${countryCode}${phoneNumberStr.startsWith('0') ? phoneNumberStr.substring(1) : phoneNumberStr}`;
+            const token = await auth.currentUser!.getIdToken();
+            const res = await fetch("/api/phone/send-otp", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+              body: JSON.stringify({ phoneNumber: fullNumber })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || "Failed to send code");
+            setMockCodeSent(true);
+            setCountdown(60);
+          } catch(err: any) {
+            setError(err.message || "Failed to send code");
+          } finally {
+            setLoading(false);
+          }
+        }} className="space-y-4">
            <div>
              <label className={`block text-xs text-text-primary dark:text-text-secondary mb-1 ${isRtl ? "text-right" : "text-left"}`}>
                {isRtl ? "يرجى إضافة رقم هاتفك للمتابعة" : "Please add your phone number to continue"}
@@ -635,7 +651,7 @@ export default function Auth({ lang, user, onVerified }: AuthProps) {
             <span className="text-text-primary font-black text-xl font-sans">FX</span>
           </div>
           <h1 className="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-slate-900 to-slate-600 dark:from-white dark:to-slate-300">
-            {isRtl ? "مرحباً بك في فنيكس" : "Welcome to FinX"}
+            {/* Login text removed intentionally */}
           </h1>
           <p className="text-text-primary dark:text-text-secondary mt-2 text-sm">
             {mode === "login"

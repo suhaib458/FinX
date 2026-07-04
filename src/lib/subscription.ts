@@ -49,7 +49,7 @@ export async function getUserSubscription(uid: string): Promise<UserSubscription
 export async function upgradePlan(uid: string, plan: SubscriptionPlan) {
   if (!auth.currentUser) throw new Error("Must be logged in to upgrade");
   const token = await auth.currentUser.getIdToken();
-  const res = await fetch("/api/upgrade", {
+  const res = await fetch("/api/billing/create-checkout-session", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -57,10 +57,16 @@ export async function upgradePlan(uid: string, plan: SubscriptionPlan) {
     },
     body: JSON.stringify({ plan })
   });
+  
+  const data = await res.json();
   if (!res.ok) {
-    if (res.status === 402) {
-      throw new Error("Payment provider is not configured yet. Upgrades are disabled in this environment.");
+    if (res.status === 402 || data.error?.includes("Payment provider is not configured")) {
+      throw new Error("Payment provider is not configured yet.");
     }
-    throw new Error("Failed to upgrade plan");
+    throw new Error(data.error || "Failed to initiate upgrade");
+  }
+  
+  if (data.url) {
+    window.location.href = data.url;
   }
 }

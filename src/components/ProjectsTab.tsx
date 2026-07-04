@@ -76,8 +76,8 @@ export default function ProjectsTab({ lang, user, setActiveTab }: ProjectsTabPro
 
   const [formData, setFormData] = useState({
     name: "",
-    category: "قطاع التكنولوجيا",
-    stage: "Idea",
+    category: "القطاع الزراعي",
+    stage: "فكرة",
     fundingNeeded: "",
     expectedReturn: "",
     problem: "",
@@ -198,8 +198,8 @@ export default function ProjectsTab({ lang, user, setActiveTab }: ProjectsTabPro
       // Reset form
       setFormData({
         name: "",
-        category: "قطاع التكنولوجيا",
-        stage: "Idea",
+        category: "القطاع الزراعي",
+        stage: "فكرة",
         fundingNeeded: "",
         expectedReturn: "",
         problem: "",
@@ -315,7 +315,7 @@ export default function ProjectsTab({ lang, user, setActiveTab }: ProjectsTabPro
         {/* Category Filters */}
         <div className="w-full">
           <div className="flex items-center gap-3 overflow-x-auto pb-4 pt-2 w-full scrollbar-hide snap-x flex-nowrap" dir={isRtl ? 'rtl' : 'ltr'}>
-            {["الكل", "تقنية مالية", "قطاع التكنولوجيا", "القطاع الزراعي", "القطاع الصناعي", "القطاع الاقتصادي"].map((tag) => (
+            {["الكل", "القطاع الزراعي", "القطاع السياحي"].map((tag) => (
               <button 
                 key={tag} 
                 onClick={() => setActiveCategory(tag)}
@@ -694,10 +694,8 @@ export default function ProjectsTab({ lang, user, setActiveTab }: ProjectsTabPro
               <div className="space-y-2">
                 <label className="text-xs font-semibold text-text-primary">{isRtl ? "التصنيف" : "Category"}</label>
                 <select value={formData.category} onChange={e => setFormData(p => ({ ...p, category: e.target.value }))} className="w-full bg-[#F7F8FA] dark:bg-slate-950 border border-border-primary rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none text-text-primary transition-all">
-                  <option>قطاع التكنولوجيا</option>
                   <option>القطاع الزراعي</option>
-                  <option>القطاع الصناعي</option>
-                  <option>القطاع الاقتصادي</option>
+                  <option>القطاع السياحي</option>
                 </select>
               </div>
             </div>
@@ -733,7 +731,13 @@ export default function ProjectsTab({ lang, user, setActiveTab }: ProjectsTabPro
                </div>
                <div className="space-y-2">
                  <label className="text-xs font-semibold text-text-primary">{t.marketSize}</label>
-                 <input type="text" value={formData.marketSize} onChange={e => setFormData(p => ({ ...p, marketSize: e.target.value }))} className="w-full bg-[#F7F8FA] dark:bg-slate-950 border border-border-primary rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none text-text-primary transition-all" placeholder="e.g. $500M MENA Market" />
+                 <select value={formData.marketSize} onChange={e => setFormData(p => ({ ...p, marketSize: e.target.value }))} className="w-full bg-[#F7F8FA] dark:bg-slate-950 border border-border-primary rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none text-text-primary transition-all">
+                   <option value="" disabled>{isRtl ? "اختر حجم السوق" : "Select market size"}</option>
+                   <option value="سوق محلي">سوق محلي</option>
+                   <option value="سوق وطني">سوق وطني</option>
+                   <option value="سوق إقليمي">سوق إقليمي</option>
+                   <option value="سوق عالمي">سوق عالمي</option>
+                 </select>
                </div>
             </div>
 
@@ -783,10 +787,10 @@ export default function ProjectsTab({ lang, user, setActiveTab }: ProjectsTabPro
                <div className="space-y-2 h-full flex flex-col justify-end">
                  <label className="text-xs font-semibold text-text-primary truncate">{t.stage}</label>
                  <select value={formData.stage} onChange={e => setFormData(p => ({ ...p, stage: e.target.value }))} className="w-full bg-[#F7F8FA] dark:bg-slate-950 border border-border-primary rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none text-text-primary transition-all">
-                   <option>Idea</option>
-                   <option>Prototype</option>
-                   <option>In progress</option>
-                   <option>Seeking funding</option>
+                   <option value="فكرة">فكرة</option>
+                   <option value="نموذج أولي">نموذج أولي</option>
+                   <option value="قيد التنفيذ">قيد التنفيذ</option>
+                   <option value="يبحث عن تمويل">يبحث عن تمويل</option>
                  </select>
                </div>
             </div>

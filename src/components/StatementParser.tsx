@@ -56,6 +56,7 @@ export default function StatementParser({
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [hasReachedLimit, setHasReachedLimit] = useState(false);
+  const [demoWarning, setDemoWarning] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isMountedRef = useRef(true);
   const fetchAbortControllerRef = useRef<AbortController | null>(null);
@@ -239,11 +240,11 @@ export default function StatementParser({
       return;
     }
 
-    if (uploadedFile.size > 14 * 1024 * 1024) {
-      // 14MB limit (Server has 15MB json limit)
+    if (uploadedFile.size > 6 * 1024 * 1024) {
+      // 6MB limit (Server has 7MB json limit)
       const errorStr = isRtl
-        ? "حجم الملف يتجاوز الحد المسموح."
-        : "File size limits exceeded (max 14MB).";
+        ? "حجم الملف يتجاوز الحد المسموح (6 ميجابايت)."
+        : "File size limits exceeded (max 6MB).";
       setErrorMsg(errorStr);
       console.error(`[Upload Diagnostics] Upload failed: ${errorStr}`);
       return;
@@ -264,91 +265,67 @@ export default function StatementParser({
 
     try {
       console.log(`[Upload Diagnostics] Upload started`);
-      const reader = new FileReader();
 
-      reader.onload = async (e) => {
-        const base64Data = e.target?.result as string;
-        console.log(`[Upload Diagnostics] Upload completed.`);
-        console.log(
-          `[Upload Diagnostics] OCR started. Starting Analysis Pipeline.`,
-        );
+      let token = "";
+      if (auth.currentUser) {
+        token = await auth.currentUser.getIdToken();
+      }
 
-        try {
-          let token = "";
-          if (auth.currentUser) {
-            token = await auth.currentUser.getIdToken();
-          }
+      if (fetchAbortControllerRef.current) {
+        fetchAbortControllerRef.current.abort();
+      }
+      fetchAbortControllerRef.current = new AbortController();
+      
+      const formData = new FormData();
+      formData.append("language", lang);
+      formData.append("file", uploadedFile);
 
-          if (fetchAbortControllerRef.current) {
-            fetchAbortControllerRef.current.abort();
-          }
-          fetchAbortControllerRef.current = new AbortController();
-          
-          const response = await fetch("/api/parse-statement", {
-            method: "POST",
-            headers: { 
-              "Content-Type": "application/json",
-              ...(token ? { "Authorization": `Bearer ${token}` } : {})
-            },
-            signal: fetchAbortControllerRef.current.signal,
-            body: JSON.stringify({
-              language: lang,
-              fileName: uploadedFile.name,
-              fileContent: base64Data,
-              fileMimeType: uploadedFile.type,
-            }),
-          });
+      const headers: Record<string, string> = {};
+      if (token) headers["Authorization"] = `Bearer ${token}`;
 
-          if (response.status === 403) {
-            if (isMountedRef.current) setHasReachedLimit(true);
-            throw new Error(isRtl ? "تجاوزت الحد المسموح للاستخدام. يرجى الترقية." : "You have reached your statement upload limit. Please upgrade.");
-          }
+      const response = await fetch("/api/parse-statement", {
+        method: "POST",
+        headers,
+        signal: fetchAbortControllerRef.current.signal,
+        body: formData,
+      });
 
-          if (!response.ok) {
-            throw new Error(
-              `Server returned ${response.status} ${response.statusText}`,
-            );
-          }
+      if (response.status === 403) {
+        if (isMountedRef.current) setHasReachedLimit(true);
+        throw new Error(isRtl ? "تجاوزت الحد المسموح للاستخدام. يرجى الترقية." : "You have reached your statement upload limit. Please upgrade.");
+      }
 
-          const result = await response.json();
-          if (!isMountedRef.current) return;
-          console.log(`[Upload Diagnostics] OCR completed.`);
-          console.log(`[Upload Diagnostics] Analysis completed.`);
+      const result = await response.json().catch(() => ({}));
 
-          if (result.success && result.analysis) {
-            onUpdateAnalysis(result.analysis);
-            setSuccessMsg(true);
-            // Ignore the timeout memory leak here since it just updates state which won't break anything
-          } else {
-            throw new Error("Invalid response from server or failed parsing.");
-          }
-        } catch (apiErr: any) {
-          if (apiErr.name === "AbortError" || !isMountedRef.current) return;
-          console.error(`[Upload Diagnostics] Analysis failed:`, apiErr);
-          setErrorMsg(apiErr.message || "Failed to analyze document.");
-        } finally {
-          if (isMountedRef.current) setLoading(false);
-          // Reset file input
-          if (fileInputRef.current) {
-            fileInputRef.current.value = "";
-          }
+      if (!response.ok) {
+        throw new Error(result.error || `Server returned ${response.status} ${response.statusText}`);
+      }
+
+      if (!isMountedRef.current) return;
+      console.log(`[Upload Diagnostics] OCR completed.`);
+      console.log(`[Upload Diagnostics] Analysis completed.`);
+
+      if (result.success && result.analysis) {
+        if (result.isDemoData) {
+          setDemoWarning(true);
+        } else {
+          setDemoWarning(false);
         }
-      };
-
-      reader.onerror = (err) => {
-        console.error(
-          `[Upload Diagnostics] Exact error details: File read failed:`,
-          err,
-        );
-        setErrorMsg("Failed to read the selected file.");
-        setLoading(false);
-      };
-
-      reader.readAsDataURL(uploadedFile);
-    } catch (err: any) {
-      console.error(`[Upload Diagnostics] Exact error details:`, err);
-      setErrorMsg(err.message || "An unexpected error occurred during upload.");
-      setLoading(false);
+        onUpdateAnalysis(result.analysis);
+        setSuccessMsg(true);
+      } else {
+        throw new Error(result.error || "Invalid response from server or failed parsing.");
+      }
+    } catch (apiErr: any) {
+      if (apiErr.name === "AbortError" || !isMountedRef.current) return;
+      console.error(`[Upload Diagnostics] Analysis failed:`, apiErr);
+      setErrorMsg(apiErr.message || "Failed to analyze document.");
+    } finally {
+      if (isMountedRef.current) setLoading(false);
+      // Reset file input
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
     }
   };
 
@@ -499,6 +476,16 @@ export default function StatementParser({
           <Sparkles className="w-5 h-5 text-indigo-600 dark:text-indigo-400 animate-spin mx-auto" />
           <p className="text-xs font-bold text-indigo-500 dark:text-indigo-300">
             {t.processingStatement}
+          </p>
+        </div>
+      )}
+
+      {/* Demo Warning state */}
+      {demoWarning && !loading && (
+        <div className="rounded-xl p-3 bg-yellow-500/10 border border-yellow-500/20 flex items-start gap-2.5 mt-4">
+          <AlertCircle className="w-4 h-4 text-yellow-600 dark:text-yellow-400 shrink-0 mt-0.5" />
+          <p className="text-[11px] text-yellow-600 dark:text-yellow-300 font-medium leading-relaxed">
+            {isRtl ? "تنبيه: هذه بيانات تجريبية ولا تستند إلى كشف حسابك المرفوع." : "This is demo data and is not based on your uploaded bank statement."}
           </p>
         </div>
       )}

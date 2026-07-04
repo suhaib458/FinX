@@ -159,14 +159,6 @@ export default function PhoneNumberManager({ lang }: PhoneNumberManagerProps) {
 
   const handleSendCode = async () => {
     setError(null);
-
-    if (import.meta.env.PROD) {
-      setError(isRtl ? "التحقق الحقيقي غير مهيأ في بيئة الإنتاج." : "Real SMS verification is not configured in production.");
-      return;
-    }
-
-    // If the user already has an unverified number saved, use that. 
-    // Otherwise use the inline inputs.
     const numberToVerify = prefs?.phoneNumber ? prefs.phoneNumber : `${countryCode}${phoneNumberStr}`;
     
     if (!numberToVerify || numberToVerify.length < 7) {
@@ -176,17 +168,24 @@ export default function PhoneNumberManager({ lang }: PhoneNumberManagerProps) {
 
     setIsVerifying(true);
     try {
-      // MOCK OTP FLOW: Simulate network delay instead of actual Firebase SMS setup
-      // to allow testing in the preview environment without real SMS quotas.
-      setTimeout(() => {
-        setMockCodeSent(true);
-        setIsVerifying(false);
-        // Pre-fill dummy code for easier testing
-        setVerificationCode(import.meta.env.DEV ? "123456" : "");
-      }, 1000);
+      const token = await auth.currentUser!.getIdToken();
+      const res = await fetch("/api/phone/send-otp", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`
+        },
+        body: JSON.stringify({ phoneNumber: numberToVerify })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to send code");
+      
+      setMockCodeSent(true);
+      setIsVerifying(false);
+      setVerificationCode("");
     } catch (err: any) {
       console.error(err);
-      setError(isRtl ? "فشل إرسال الرمز" : "Failed to send code");
+      setError(err.message || (isRtl ? "فشل إرسال الرمز" : "Failed to send code"));
       setIsVerifying(false);
     }
   };
@@ -194,23 +193,23 @@ export default function PhoneNumberManager({ lang }: PhoneNumberManagerProps) {
   const handleVerifyCode = async () => {
     if (!mockCodeSent || !verificationCode) return;
     setError(null);
-
-    if (import.meta.env.PROD) {
-      setError(isRtl ? "التحقق الحقيقي غير مهيأ في بيئة الإنتاج." : "Real SMS verification is not configured in production.");
-      return;
-    }
-
     setIsVerifying(true);
 
     try {
-      // MOCK OTP FLOW: Simulate network delay
-      await new Promise(resolve => setTimeout(resolve, 800));
-
-      if (verificationCode !== "123456") {
-        throw new Error("Invalid mock code. Use 123456.");
-      }
-      
       const fullNumber = prefs?.phoneNumber ? prefs.phoneNumber : `${countryCode}${phoneNumberStr.startsWith('0') ? phoneNumberStr.substring(1) : phoneNumberStr}`;
+      const token = await auth.currentUser!.getIdToken();
+      const res = await fetch("/api/phone/verify-otp", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`
+        },
+        body: JSON.stringify({ phoneNumber: fullNumber, code: verificationCode })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to verify code");
+      
+      // Update local state, backend already updated Firestore
       const newPrefs: SmsPreferences = {
         ...(prefs as SmsPreferences),
         phoneNumber: fullNumber,
@@ -218,8 +217,6 @@ export default function PhoneNumberManager({ lang }: PhoneNumberManagerProps) {
         verifiedAt: new Date().toISOString()
       };
       
-      const docRef = doc(db, `users/${auth.currentUser!.uid}/settings/smsPreferences`);
-      await setDoc(docRef, newPrefs);
       setPrefs(newPrefs);
       setMockCodeSent(false);
 
@@ -232,7 +229,7 @@ export default function PhoneNumberManager({ lang }: PhoneNumberManagerProps) {
 
     } catch (err: any) {
       console.error(err);
-      setError(isRtl ? "رمز التحقق غير صحيح (استخدم 123456)" : "Invalid verification code (use 123456)");
+      setError(err.message || (isRtl ? "رمز التحقق غير صحيح" : "Invalid verification code"));
     } finally {
       setIsVerifying(false);
     }
@@ -338,15 +335,7 @@ export default function PhoneNumberManager({ lang }: PhoneNumberManagerProps) {
                   <p className="text-sm text-text-primary">
                     {isRtl ? `تم إرسال رمز لـ ${prefs.phoneNumber}` : `Code sent to ${prefs.phoneNumber}`}
                   </p>
-                  {import.meta.env.DEV ? (
-                    <div className="text-xs text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 p-2 rounded-lg mb-2">
-                      {isRtl ? "بيئة تجريبية: أدخل 123456 كرمز التحقق." : "Test Mode: Enter 123456 as the verification code."}
-                    </div>
-                  ) : (
-                    <div className="text-xs text-amber-600 dark:text-amber-400 bg-amber-500/10 p-2 rounded-lg mb-2">
-                      {isRtl ? "التحقق الحقيقي عبر الرسائل القصيرة غير مهيأ بعد." : "Real SMS verification is not configured yet."}
-                    </div>
-                  )}
+                  
                   <input
                     type="text"
                     value={verificationCode}

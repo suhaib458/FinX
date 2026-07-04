@@ -11,11 +11,8 @@ export const storage = getStorage(app);
 
 export const googleProvider = new GoogleAuthProvider();
 
-// Request Calendar and Chat scopes
-googleProvider.addScope('https://www.googleapis.com/auth/calendar');
-googleProvider.addScope('https://www.googleapis.com/auth/chat.spaces');
-googleProvider.addScope('https://www.googleapis.com/auth/chat.messages');
-googleProvider.addScope('https://www.googleapis.com/auth/chat.messages.create');
+// Basic Google Login configuration
+googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 // Auth and Token Caching for Google Workspace
 let isSigningIn = false;
@@ -66,4 +63,31 @@ export const getAccessToken = async (): Promise<string | null> => {
 export const logout = async () => {
   await auth.signOut();
   cachedAccessToken = null;
+};
+
+// Optional consent flow for Workspace features (Calendar, Chat)
+export const requestWorkspaceAccess = async (): Promise<{ user: User; accessToken: string } | null> => {
+  try {
+    isSigningIn = true;
+    const provider = new GoogleAuthProvider();
+    provider.addScope('https://www.googleapis.com/auth/calendar');
+    provider.addScope('https://www.googleapis.com/auth/chat.spaces');
+    provider.addScope('https://www.googleapis.com/auth/chat.messages');
+    provider.addScope('https://www.googleapis.com/auth/chat.messages.create');
+    provider.setCustomParameters({ prompt: 'consent' });
+
+    const result = await signInWithPopup(auth, provider);
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    if (!credential?.accessToken) {
+      throw new Error('Failed to get access token for Workspace APIs');
+    }
+
+    cachedAccessToken = credential.accessToken;
+    return { user: result.user, accessToken: cachedAccessToken };
+  } catch (error: any) {
+    console.error('Workspace scope request error:', error);
+    throw error;
+  } finally {
+    isSigningIn = false;
+  }
 };

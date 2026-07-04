@@ -1,5 +1,5 @@
-import { db } from './firebase';
-import { doc, getDoc, setDoc, updateDoc, collection, addDoc, getDocs, query, orderBy, Timestamp, onSnapshot } from 'firebase/firestore';
+import { auth, db } from './firebase';
+import { collection, doc, getDocs, onSnapshot, orderBy, query } from 'firebase/firestore';
 
 export interface RewardProfile {
   points: number;
@@ -33,178 +33,77 @@ const REWARDS_CATALOG: RewardsCatalogItem[] = [
   { id: 'netflix_1m', titleAr: 'اشتراك Netflix شهري', titleEn: '1 Month Netflix', cost: 1500, iconType: 'lock' },
 ];
 
+async function apiCall(endpoint: string, method: string = 'GET', body?: any) {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error("Unauthorized");
+
+  const headers: Record<string, string> = {
+    'Authorization': `Bearer ${token}`
+  };
+
+  if (body) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  const response = await fetch(endpoint, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.error || `HTTP error! status: ${response.status}`);
+  }
+
+  return await response.json();
+}
+
 export const RewardsService = {
   getRewardsCatalog() {
     return REWARDS_CATALOG;
   },
 
   async initializeProfile(uid: string): Promise<RewardProfile> {
-    const profileRef = doc(db, `users/${uid}/rewardProfile/main`);
-    const docSnap = await getDoc(profileRef);
-    
-    if (docSnap.exists()) {
-      return docSnap.data() as RewardProfile;
-    }
-
-    const newProfile: RewardProfile = {
-      points: 0,
-      lifetimePoints: 0,
-      currentStreak: 0,
-      longestStreak: 0,
-      lastActiveDate: '',
-      achievements: []
-    };
-
-    await setDoc(profileRef, newProfile);
-    return newProfile;
+    // Note: Parameter `uid` is kept for compatibility, but the backend derives uid from the token.
+    return apiCall('/api/rewards/profile', 'GET');
   },
 
-  async recordActivity(uid: string, uidParams: Omit<RewardActivity, 'id' | 'date'>) {
-    const activityRef = collection(db, `users/${uid}/rewardsActivity`);
-    await addDoc(activityRef, {
-      ...uidParams,
-      date: Timestamp.now()
-    });
+  async recordActivity(uid: string, params: Omit<RewardActivity, 'id' | 'date'>) {
+    return apiCall('/api/rewards/activity', 'POST', params);
   },
 
   async processDailyStreak(uid: string, profile: RewardProfile) {
-    const today = new Date().toISOString().split('T')[0];
-    
-    if (profile.lastActiveDate === today) {
-      // Already processed today
-      return { streakUpdated: false, newStreak: profile.currentStreak };
-    }
-
-    let newCurrentStreak = profile.currentStreak;
-    let newLongestStreak = profile.longestStreak;
-
-    if (!profile.lastActiveDate) {
-      // First day
-      newCurrentStreak = 1;
-    } else {
-      const lastDate = new Date(profile.lastActiveDate);
-      const currentDate = new Date(today);
-      const diffTime = Math.abs(currentDate.getTime() - lastDate.getTime());
-      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-
-      if (diffDays === 1) {
-        newCurrentStreak += 1;
-      } else {
-        newCurrentStreak = 1;
-      }
-    }
-
-    if (newCurrentStreak > newLongestStreak) {
-      newLongestStreak = newCurrentStreak;
-    }
-
-    const updates: Partial<RewardProfile> = {
-      currentStreak: newCurrentStreak,
-      longestStreak: newLongestStreak,
-      lastActiveDate: today
-    };
-
-    const profileRef = doc(db, `users/${uid}/rewardProfile/main`);
-    await updateDoc(profileRef, updates);
-
-    if (newCurrentStreak !== profile.currentStreak) {
-      await this.recordActivity(uid, {
-        type: 'streak',
-        title: `Achieved ${newCurrentStreak} Day Streak`,
-        pointsAmount: 0 // No immediate points for streak just logging
-      });
-    }
-
-    return { streakUpdated: true, newStreak: newCurrentStreak };
+    return apiCall('/api/rewards/streak', 'POST', { profile });
   },
 
   async awardPoints(uid: string, amount: number, isPro: boolean, reason: string) {
-    const multiplier = isPro ? 2 : 1;
-    const finalAmount = amount * multiplier;
-    
-    const profileRef = doc(db, `users/${uid}/rewardProfile/main`);
-    const docSnap = await getDoc(profileRef);
-    if (!docSnap.exists()) return null;
-
-    const profile = docSnap.data() as RewardProfile;
-    const newPoints = profile.points + finalAmount;
-    const newLifetime = profile.lifetimePoints + finalAmount;
-
-    await updateDoc(profileRef, {
-      points: newPoints,
-      lifetimePoints: newLifetime
-    });
-
-    await this.recordActivity(uid, {
-      type: 'earn',
-      title: reason,
-      pointsAmount: finalAmount,
-      metadata: { baseAmount: amount, multiplier }
-    });
-
-    return { newPoints, earned: finalAmount };
+    return apiCall('/api/rewards/award', 'POST', { amount, isPro, reason });
   },
 
   async redeemReward(uid: string, rewardId: string): Promise<{ success: boolean; error?: string }> {
-    const item = REWARDS_CATALOG.find(i => i.id === rewardId);
-    if (!item) return { success: false, error: 'Reward not found' };
-
-    const profileRef = doc(db, `users/${uid}/rewardProfile/main`);
-    const docSnap = await getDoc(profileRef);
-    if (!docSnap.exists()) return { success: false, error: 'Profile not found' };
-
-    const profile = docSnap.data() as RewardProfile;
-    if (profile.points < item.cost) {
-      return { success: false, error: 'Insufficient points' };
+    try {
+      const res = await apiCall('/api/rewards/redeem', 'POST', { rewardId });
+      return res;
+    } catch (e: any) {
+      return { success: false, error: e.message };
     }
-
-    const newPoints = profile.points - item.cost;
-    
-    // Attempt deduction 
-    await updateDoc(profileRef, {
-      points: newPoints
-    });
-
-    await this.recordActivity(uid, {
-      type: 'redeem',
-      title: `Redeemed ${item.titleEn}`,
-      pointsAmount: -item.cost,
-      metadata: { rewardId }
-    });
-
-    return { success: true };
   },
 
   async unlockAchievement(uid: string, achievementId: string, title: string, pointsAward: number, isPro: boolean) {
-    const profileRef = doc(db, `users/${uid}/rewardProfile/main`);
-    const docSnap = await getDoc(profileRef);
-    if (!docSnap.exists()) return false;
-
-    const profile = docSnap.data() as RewardProfile;
-    if (profile.achievements.includes(achievementId)) {
-      return false; // already unlocked
+    try {
+      const res = await apiCall('/api/rewards/achievement', 'POST', {
+        achievementId, title, pointsAward, isPro
+      });
+      return res.success;
+    } catch (e: any) {
+      console.warn("Failed to unlock achievement", e.message);
+      return false;
     }
-
-    const updatedAchievements = [...profile.achievements, achievementId];
-    
-    await updateDoc(profileRef, {
-      achievements: updatedAchievements
-    });
-
-    await this.recordActivity(uid, {
-      type: 'achievement',
-      title: `Achievement Unlocked: ${title}`,
-      pointsAmount: 0 // Log achievement independently
-    });
-
-    if (pointsAward > 0) {
-      await this.awardPoints(uid, pointsAward, isPro, `Achievement Reward: ${title}`);
-    }
-
-    return true;
   },
 
   subscribeToProfile(uid: string, callback: (profile: RewardProfile) => void) {
+    // Real-time updates via client SDK are explicitly allowed for reading by Firestore rules
     const profileRef = doc(db, `users/${uid}/rewardProfile/main`);
     return onSnapshot(profileRef, (doc) => {
       if (doc.exists()) {
@@ -214,6 +113,7 @@ export const RewardsService = {
   },
 
   async getHistory(uid: string): Promise<RewardActivity[]> {
+    // Reading own data is allowed via Firestore rules
     const ref = collection(db, `users/${uid}/rewardsActivity`);
     const q = query(ref, orderBy('date', 'desc'));
     const snap = await getDocs(q);
@@ -222,7 +122,7 @@ export const RewardsService = {
       return {
         id: d.id,
         ...data,
-        date: data.date.toDate()
+        date: data.date?.toDate ? data.date.toDate() : new Date(data.date) // Handle serverTimestamp or raw strings safely
       } as RewardActivity;
     });
   }

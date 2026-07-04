@@ -111,10 +111,10 @@ const AICoach = ({
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
   const [messageToDelete, setMessageToDelete] = useState<string | null>(null);
   const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
-  
+
   const isMountedRef = useRef(true);
   const fetchAbortControllerRef = useRef<AbortController | null>(null);
-  
+
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
@@ -238,11 +238,11 @@ const AICoach = ({
     try {
       const updatedMessages = messages.filter((m) => m.id !== id);
       console.log(`[Delete Diagnostics] State update status: Preparing to update from ${messages.length} to ${updatedMessages.length} messages.`);
-      
+
       setMessages(updatedMessages);
       console.log(`[Delete Diagnostics] Database request status: Syncing to Firestore...`);
       await saveConversation(updatedMessages);
-      
+
       setMessageToDelete(null);
     } catch (err) {
       console.error(`[Delete Diagnostics] Permission errors / Deletion failure:`, err);
@@ -259,7 +259,7 @@ const AICoach = ({
       const updatedMessages = messages.filter((m) => !selectedMessages.includes(m.id));
       setMessages(updatedMessages);
       await saveConversation(updatedMessages);
-      
+
       setSelectionMode(false);
       setSelectedMessages([]);
     } catch (err) {
@@ -336,7 +336,7 @@ const AICoach = ({
           type: "audio/webm",
         });
         setAudioBlob(audioBlob);
-        
+
         setAudioUrl((prevUrl) => {
           if (prevUrl) URL.revokeObjectURL(prevUrl);
           return URL.createObjectURL(audioBlob);
@@ -434,7 +434,31 @@ const AICoach = ({
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
       const newFiles = Array.from(e.target.files);
-      setAttachments((prev) => [...prev, ...newFiles]);
+      const allowedMimes = ['application/pdf', 'text/plain', 'text/csv', 'image/png', 'image/jpeg', 'image/webp'];
+
+      const validFiles = newFiles.filter(f => {
+        const isValidSize = f.size <= 6 * 1024 * 1024;
+        const isValidType = allowedMimes.includes(f.type);
+        if (!isValidSize) alert(`File ${f.name} is too large. Maximum size is 6MB.`);
+        if (!isValidType) alert(`File ${f.name} format is not supported. Use PDF, TXT, CSV, PNG, JPG, or WEBP.`);
+        return isValidSize && isValidType;
+      });
+
+      setAttachments((prev) => {
+        const combined = [...prev, ...validFiles];
+        if (combined.length > 5) {
+          alert("Maximum 5 attachments allowed per request.");
+          return combined.slice(0, 5);
+        }
+        
+        const totalSize = combined.reduce((acc, file) => acc + file.size, 0);
+        if (totalSize > 15 * 1024 * 1024) {
+          alert("Total attachments size exceeds 15MB limit.");
+          return prev;
+        }
+
+        return combined;
+      });
     }
   };
 
@@ -519,9 +543,9 @@ const AICoach = ({
         });
       }
 
-      const hasCV = currentAttachments.some((f) => 
-        f.name.toLowerCase().includes("cv") || 
-        f.name.toLowerCase().includes("resume") || 
+      const hasCV = currentAttachments.some((f) =>
+        f.name.toLowerCase().includes("cv") ||
+        f.name.toLowerCase().includes("resume") ||
         f.name.toLowerCase().includes("سيرة")
       );
 
@@ -530,7 +554,7 @@ const AICoach = ({
       const newResponseMsg: ChatMessage = {
         id: coachMsgId,
         role: "assistant",
-        content: hasCV 
+        content: hasCV
           ? (isRtl ? "جاري تحليل السيرة الذاتية..." : "CV analysis in progress...")
           : (isRtl ? "جاري التحليل..." : "Thinking..."),
         timestamp: new Date().toLocaleTimeString([], {
@@ -556,10 +580,10 @@ const AICoach = ({
       while (attempt <= maxRetries && !success) {
         if (attempt > 0) {
           await new Promise((res) => setTimeout(res, retryDelays[attempt - 1]));
-          const retryMsg = hasCV 
+          const retryMsg = hasCV
             ? (isRtl ? `جاري تحليل السيرة الذاتية... (محاولة ${attempt + 1})` : `CV analysis in progress... (Attempt ${attempt + 1})`)
             : (isRtl ? `جاري التحليل... (محاولة ${attempt + 1})` : `Thinking... (Attempt ${attempt + 1})`);
-            
+
           setMessages((currentMessages) => {
             return currentMessages.map((m) =>
               m.id === coachMsgId
@@ -576,7 +600,7 @@ const AICoach = ({
             userCareerProfile = await getCareerProfile(auth.currentUser.uid);
             token = await auth.currentUser.getIdToken();
           }
-          
+
           if (fetchAbortControllerRef.current) {
             fetchAbortControllerRef.current.abort();
           }
@@ -584,7 +608,7 @@ const AICoach = ({
 
           const response = await fetch("/api/coach-stream", {
             method: "POST",
-            headers: { 
+            headers: {
               "Content-Type": "application/json",
               ...(token ? { "Authorization": `Bearer ${token}` } : {})
             },
@@ -634,17 +658,17 @@ const AICoach = ({
                   if (dataStr === "[DONE]") break;
                   try {
                     const parsed = JSON.parse(dataStr);
-                    
+
                     if (parsed.cvError) {
                       lastErrorText = parsed.text;
                       if (parsed.is503) {
-                         hit503Error = true;
+                        hit503Error = true;
                       } else {
-                         hitNonRetryableError = true;
+                        hitNonRetryableError = true;
                       }
-                      break; 
+                      break;
                     }
-                    
+
                     if (parsed.groundingChunks) {
                       setMessages((currentMessages) => {
                         return currentMessages.map((m) =>
@@ -654,7 +678,7 @@ const AICoach = ({
                         );
                       });
                     }
-                    
+
                     if (parsed.text) {
                       if (accumulatedResponse === "") {
                         accumulatedResponse = parsed.text;
@@ -676,34 +700,34 @@ const AICoach = ({
                 }
               }
               if (hit503Error || hitNonRetryableError) {
-                 break;
+                break;
               }
             }
           }
 
           if (hit503Error) {
-             throw new Error("503");
+            throw new Error("503");
           } else if (hitNonRetryableError) {
-             attempt = maxRetries; // force exit loop
-             throw new Error("NON_RETRYABLE");
+            attempt = maxRetries; // force exit loop
+            throw new Error("NON_RETRYABLE");
           } else {
-             success = true;
+            success = true;
           }
 
         } catch (err: any) {
-           if (attempt >= maxRetries || err.message === "NON_RETRYABLE") {
-             const fallbackContent = lastErrorText || t.errorCoach;
-             setMessages((currentMessages) => {
-               return currentMessages.map((m) =>
-                 m.id === coachMsgId
-                   ? { ...m, content: fallbackContent, isError: true, rawPrompt: textToSend, rawAttachments: currentAttachments }
-                   : m,
-               );
-             });
-             // Also restore attachments to state as requested
-             setAttachments(currentAttachments);
-             break;
-           }
+          if (attempt >= maxRetries || err.message === "NON_RETRYABLE") {
+            const fallbackContent = lastErrorText || t.errorCoach;
+            setMessages((currentMessages) => {
+              return currentMessages.map((m) =>
+                m.id === coachMsgId
+                  ? { ...m, content: fallbackContent, isError: true, rawPrompt: textToSend, rawAttachments: currentAttachments }
+                  : m,
+              );
+            });
+            // Also restore attachments to state as requested
+            setAttachments(currentAttachments);
+            break;
+          }
         }
         attempt++;
       }
@@ -742,14 +766,14 @@ const AICoach = ({
   useEffect(() => {
     if (pendingPrompt && pendingPrompt.trim() !== "") {
       console.log(`[Diagnostics] Executing pending prompt: ${pendingPrompt}`);
-      
+
       // Delay slightly to ensure UI is ready and scrolling works
       const timer = setTimeout(() => {
         handleSend(pendingPrompt);
       }, 500);
 
       if (clearPendingPrompt) clearPendingPrompt();
-      
+
       return () => clearTimeout(timer);
     }
   }, [pendingPrompt]);
@@ -763,7 +787,7 @@ const AICoach = ({
       const match = /language-(\w+)/.exec(className || "");
       const isJobOrJson = match && (match[1] === "job" || match[1] === "json");
       const isCareerProfile = match && match[1] === "careerProfile";
-      
+
       const rawStr = String(children).replace(/\n$/, "");
 
       if (!inline && isCareerProfile) {
@@ -780,31 +804,31 @@ const AICoach = ({
           return null;
         }
       }
-      
+
       // Heuristic: even if it's not explicitly labeled as job/json, if it loosely looks like a JSON job object/array, try parsing it.
       const looksLikeJobJson = !inline && (rawStr.trim().startsWith("{") || rawStr.trim().startsWith("[")) && rawStr.includes('"company"');
-      
+
       if (!inline && (isJobOrJson || looksLikeJobJson)) {
         try {
           const jobData = JSON.parse(rawStr);
           console.log("PARSED JOBS", jobData);
-          
+
           const renderJob = (job: any, index: number) => {
-             if (job && (job.title || job.company || job.jobTitle || job.companyName)) {
-                const normalizedJob = {
-                   title: job.title || job.jobTitle || "Job Title",
-                   company: job.company || job.companyName || "Unknown Company",
-                   location: job.location || "Location not specified",
-                   matchScore: job.matchScore || job.score || "",
-                   url: job.url || job.link || "#",
-                   whyMatches: job.whyMatches || job.matchReason || "",
-                   source: job.source || "",
-                   summary: job.summary || "",
-                   missingSkills: job.missingSkills || ""
-                };
-                return <JobResultCard key={index} job={normalizedJob} extractMetadata={msg.metadata?.groundingChunks} isRtl={isRtl} />;
-             }
-             return null;
+            if (job && (job.title || job.company || job.jobTitle || job.companyName)) {
+              const normalizedJob = {
+                title: job.title || job.jobTitle || "Job Title",
+                company: job.company || job.companyName || "Unknown Company",
+                location: job.location || "Location not specified",
+                matchScore: job.matchScore || job.score || "",
+                url: job.url || job.link || "#",
+                whyMatches: job.whyMatches || job.matchReason || "",
+                source: job.source || "",
+                summary: job.summary || "",
+                missingSkills: job.missingSkills || ""
+              };
+              return <JobResultCard key={index} job={normalizedJob} extractMetadata={msg.metadata?.groundingChunks} isRtl={isRtl} />;
+            }
+            return null;
           };
 
           if (Array.isArray(jobData)) {
@@ -817,97 +841,97 @@ const AICoach = ({
         } catch (e) {
           // Attempt multiple objects or lenient regex extraction
           try {
-             const matches = rawStr.match(/\{[\s\S]*?\}(?=\s*\{|$)/g);
-             let parsedJobs: any[] = [];
-             
-             if (matches && matches.length > 0) {
-               // First try JSON.parse
-               parsedJobs = matches.map(m => {
-                 try { return JSON.parse(m); } catch(err) { return null; }
-               }).filter(Boolean);
-             }
-             
-             // If JSON array/objects parsing yielded nothing, use a lenient regex extractor
-             if (parsedJobs.length === 0) {
-                // Heuristic regex to pull out standard fields from a busted JSON string
-                const extractVal = (str: string, key: string) => {
-                   const r = new RegExp(`"${key}"\\s*:\\s*"([^"]*)"`, 'i');
-                   const m = r.exec(str);
-                   return m ? m[1] : "";
-                };
-                
-                // If it's a single block, just extract one
-                if (extractVal(rawStr, 'title') || extractVal(rawStr, 'company')) {
-                   parsedJobs.push({
-                      title: extractVal(rawStr, 'title') || extractVal(rawStr, 'jobTitle'),
-                      company: extractVal(rawStr, 'company') || extractVal(rawStr, 'companyName'),
-                      location: extractVal(rawStr, 'location'),
-                      matchScore: extractVal(rawStr, 'matchScore') || extractVal(rawStr, 'score'),
-                      url: extractVal(rawStr, 'url') || extractVal(rawStr, 'link'),
-                      whyMatches: extractVal(rawStr, 'whyMatches') || extractVal(rawStr, 'matchReason'),
-                      source: extractVal(rawStr, 'source') || extractVal(rawStr, 'source'),
-                   });
-                }
-                
-                // If we STILL have nothing, and there are multiple raw jobs dumped consecutively without arrays
-                const possibleBlocks = rawStr.split('}{');
-                if (possibleBlocks.length > 1 && parsedJobs.length === 0) {
-                   possibleBlocks.forEach(blk => {
-                      const b = "{" + blk.replace(/^\{?/, '').replace(/}?$/, '') + "}";
-                      if (extractVal(b, 'title') || extractVal(b, 'company')) {
-                         parsedJobs.push({
-                            title: extractVal(b, 'title'),
-                            company: extractVal(b, 'company'),
-                            location: extractVal(b, 'location'),
-                            url: extractVal(b, 'url'),
-                            matchScore: extractVal(b, 'matchScore'),
-                            whyMatches: extractVal(b, 'whyMatches'),
-                            source: extractVal(b, 'source'),
-                         });
-                      }
-                   });
-                }
-             }
-               
-             if (parsedJobs.length > 0) {
-                return (
-                  <div className="flex flex-col gap-2 my-2">
-                     {parsedJobs.map((jobData, idx) => {
-                        const normalizedJob = {
-                           title: jobData.title || jobData.jobTitle || "Job Title",
-                           company: jobData.company || jobData.companyName || "Unknown Company",
-                           location: jobData.location || "Location not specified",
-                           matchScore: jobData.matchScore || jobData.score || "",
-                           url: jobData.url || jobData.link || "#",
-                           whyMatches: jobData.whyMatches || jobData.matchReason || "",
-                           source: jobData.source || "",
-                           summary: jobData.summary || "",
-                           missingSkills: jobData.missingSkills || ""
-                        };
-                        return <JobResultCard key={idx} job={normalizedJob} extractMetadata={msg.metadata?.groundingChunks} isRtl={isRtl} />;
-                     })}
-                  </div>
-                );
-             }
-          } catch(err2) {
-             // throw to fallback
+            const matches = rawStr.match(/\{[\s\S]*?\}(?=\s*\{|$)/g);
+            let parsedJobs: any[] = [];
+
+            if (matches && matches.length > 0) {
+              // First try JSON.parse
+              parsedJobs = matches.map(m => {
+                try { return JSON.parse(m); } catch (err) { return null; }
+              }).filter(Boolean);
+            }
+
+            // If JSON array/objects parsing yielded nothing, use a lenient regex extractor
+            if (parsedJobs.length === 0) {
+              // Heuristic regex to pull out standard fields from a busted JSON string
+              const extractVal = (str: string, key: string) => {
+                const r = new RegExp(`"${key}"\\s*:\\s*"([^"]*)"`, 'i');
+                const m = r.exec(str);
+                return m ? m[1] : "";
+              };
+
+              // If it's a single block, just extract one
+              if (extractVal(rawStr, 'title') || extractVal(rawStr, 'company')) {
+                parsedJobs.push({
+                  title: extractVal(rawStr, 'title') || extractVal(rawStr, 'jobTitle'),
+                  company: extractVal(rawStr, 'company') || extractVal(rawStr, 'companyName'),
+                  location: extractVal(rawStr, 'location'),
+                  matchScore: extractVal(rawStr, 'matchScore') || extractVal(rawStr, 'score'),
+                  url: extractVal(rawStr, 'url') || extractVal(rawStr, 'link'),
+                  whyMatches: extractVal(rawStr, 'whyMatches') || extractVal(rawStr, 'matchReason'),
+                  source: extractVal(rawStr, 'source') || extractVal(rawStr, 'source'),
+                });
+              }
+
+              // If we STILL have nothing, and there are multiple raw jobs dumped consecutively without arrays
+              const possibleBlocks = rawStr.split('}{');
+              if (possibleBlocks.length > 1 && parsedJobs.length === 0) {
+                possibleBlocks.forEach(blk => {
+                  const b = "{" + blk.replace(/^\{?/, '').replace(/}?$/, '') + "}";
+                  if (extractVal(b, 'title') || extractVal(b, 'company')) {
+                    parsedJobs.push({
+                      title: extractVal(b, 'title'),
+                      company: extractVal(b, 'company'),
+                      location: extractVal(b, 'location'),
+                      url: extractVal(b, 'url'),
+                      matchScore: extractVal(b, 'matchScore'),
+                      whyMatches: extractVal(b, 'whyMatches'),
+                      source: extractVal(b, 'source'),
+                    });
+                  }
+                });
+              }
+            }
+
+            if (parsedJobs.length > 0) {
+              return (
+                <div className="flex flex-col gap-2 my-2">
+                  {parsedJobs.map((jobData, idx) => {
+                    const normalizedJob = {
+                      title: jobData.title || jobData.jobTitle || "Job Title",
+                      company: jobData.company || jobData.companyName || "Unknown Company",
+                      location: jobData.location || "Location not specified",
+                      matchScore: jobData.matchScore || jobData.score || "",
+                      url: jobData.url || jobData.link || "#",
+                      whyMatches: jobData.whyMatches || jobData.matchReason || "",
+                      source: jobData.source || "",
+                      summary: jobData.summary || "",
+                      missingSkills: jobData.missingSkills || ""
+                    };
+                    return <JobResultCard key={idx} job={normalizedJob} extractMetadata={msg.metadata?.groundingChunks} isRtl={isRtl} />;
+                  })}
+                </div>
+              );
+            }
+          } catch (err2) {
+            // throw to fallback
           }
 
           if (rawStr.length > 100) {
-             console.error("JSON PARSE ERROR on job block", rawStr);
-             return (
-               <div className="bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 rounded-xl p-4 my-3 text-rose-600 dark:text-rose-400 text-sm">
-                 {isRtl ? "تم العثور على وظائف ولكن تعذر عرضها." : "Jobs found but unable to display them."}
-               </div>
-             );
+            console.error("JSON PARSE ERROR on job block", rawStr);
+            return (
+              <div className="bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 rounded-xl p-4 my-3 text-rose-600 dark:text-rose-400 text-sm">
+                {isRtl ? "تم العثور على وظائف ولكن تعذر عرضها." : "Jobs found but unable to display them."}
+              </div>
+            );
           } else {
-             return (
-               <div className="bg-bg-secondary border border-border-primary/50 rounded-xl p-4 my-3 skeleton-loader animate-pulse">
-                 <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-1/3 mb-4"></div>
-                 <div className="h-3 bg-slate-200 dark:bg-slate-700 rounded w-1/4 mb-2"></div>
-                 <div className="h-3 bg-slate-200 dark:bg-slate-700 rounded w-1/2"></div>
-               </div>
-             );
+            return (
+              <div className="bg-bg-secondary border border-border-primary/50 rounded-xl p-4 my-3 skeleton-loader animate-pulse">
+                <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-1/3 mb-4"></div>
+                <div className="h-3 bg-slate-200 dark:bg-slate-700 rounded w-1/4 mb-2"></div>
+                <div className="h-3 bg-slate-200 dark:bg-slate-700 rounded w-1/2"></div>
+              </div>
+            );
           }
         }
       }
@@ -1332,7 +1356,7 @@ const AICoach = ({
                   onChange={handleFileChange}
                   className="hidden"
                   multiple
-                  accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                  accept=".pdf,.txt,.csv,.png,.jpg,.jpeg,.webp"
                 />
                 <button
                   type="button"

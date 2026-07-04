@@ -41,8 +41,8 @@ export default function NashmiProTab({ lang }: NashmiProTabProps) {
   const mockProjects = [
     {
       id: "1",
-      name: isRtl ? "منصة فودتيك" : "FoodTech Platform",
-      sector: isRtl ? "تكنولوجيا الغذاء" : "Food Tech",
+      name: isRtl ? "مزرعة الابتكار" : "AgriGrow Innovation",
+      sector: isRtl ? "القطاع الزراعي" : "Agricultural Sector",
       location: isRtl ? "عمان" : "Amman",
       requiredFunding: 150000,
       currentFunding: 45000,
@@ -61,8 +61,8 @@ export default function NashmiProTab({ lang }: NashmiProTabProps) {
     },
     {
       id: "2",
-      name: isRtl ? "حلول الدفع الذكية" : "Smart Pay Solutions",
-      sector: isRtl ? "تكنولوجيا مالية" : "FinTech",
+      name: isRtl ? "منتجع سياحي بيئي" : "Eco-Tourism Resort",
+      sector: isRtl ? "القطاع السياحي" : "Tourism Sector",
       location: isRtl ? "إربد" : "Irbid",
       requiredFunding: 300000,
       currentFunding: 280000,
@@ -144,10 +144,8 @@ export default function NashmiProTab({ lang }: NashmiProTabProps) {
                 <label className="block text-sm font-bold text-slate-300 mb-2">{isRtl ? "القطاع" : "Sector"}</label>
                 <select required value={formData.sector} onChange={e => setFormData({...formData, sector: e.target.value})} className="w-full bg-slate-900/50 border border-white/10 rounded-xl px-4 py-3 text-white focus:border-indigo-500 outline-none transition-colors appearance-none">
                   <option value="">{isRtl ? "اختر القطاع" : "Select Sector"}</option>
-                  <option value="تكنولوجيا">تكنولوجيا</option>
-                  <option value="تكنولوجيا مالية">تكنولوجيا مالية</option>
-                  <option value="طبي">طبي</option>
-                  <option value="تعليم">تعليم</option>
+                  <option value="القطاع الزراعي">القطاع الزراعي</option>
+                  <option value="القطاع السياحي">القطاع السياحي</option>
                 </select>
               </div>
 
@@ -305,8 +303,8 @@ export default function NashmiProTab({ lang }: NashmiProTabProps) {
         </button>
         <select className="px-5 py-2.5 bg-white/5 text-white border border-white/10 rounded-xl text-sm outline-none focus:border-indigo-500 appearance-none min-w-[120px]">
           <option value="" className="text-slate-900">{isRtl ? "القطاع" : "Sector"}</option>
-          <option value="tech" className="text-slate-900">تكنولوجيا</option>
-          <option value="health" className="text-slate-900">طبي</option>
+          <option value="القطاع الزراعي" className="text-slate-900">القطاع الزراعي</option>
+          <option value="القطاع السياحي" className="text-slate-900">القطاع السياحي</option>
         </select>
         <select className="px-5 py-2.5 bg-white/5 text-white border border-white/10 rounded-xl text-sm outline-none focus:border-indigo-500 appearance-none min-w-[120px]">
           <option value="" className="text-slate-900">{isRtl ? "المحافظة" : "Governorate"}</option>

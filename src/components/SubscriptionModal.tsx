@@ -92,49 +92,21 @@ export default function SubscriptionModal({
     }
   }, []);
 
-  const handleUpgradeClick = (planId: SubscriptionPlan, name: string, price: string) => {
+  const handleUpgradeClick = async (planId: SubscriptionPlan, name: string, price: string) => {
     setSelectedPlanInfo({ id: planId, name, price });
-    if (!(localActiveCard || activeCard)) {
-      setShowScanner(true);
-    } else {
-      setShowConfirm(true);
+    if (!auth.currentUser) return;
+    setActionLoading(planId as "premium" | "elite");
+    setErrorMsg(null);
+    try {
+      await upgradePlan(auth.currentUser.uid, planId);
+    } catch (e: any) {
+      console.error(e);
+      setErrorMsg(e.message || "Failed to initiate upgrade");
+      setActionLoading(null);
     }
   };
 
-  const executePurchase = async () => {
-    const cardToUse = localActiveCard || activeCard;
-    if (!auth.currentUser || !selectedPlanInfo || !cardToUse) return;
-    setActionLoading(selectedPlanInfo.id as "premium" | "elite");
-    try {
-      await upgradePlan(auth.currentUser.uid, selectedPlanInfo.id);
-      setCurrentPlan({ plan: selectedPlanInfo.id, status: "active" });
-      
-      if (onAddTransaction) {
-        const cost = parseFloat(selectedPlanInfo.price.replace(/[^0-9.]/g, ''));
-        onAddTransaction({
-          date: new Date().toISOString().split("T")[0],
-          desc: isRtl 
-            ? `اشتراك: ${selectedPlanInfo.name} - تم الدفع ببطاقة تنتهي بـ ${cardToUse.cardNumber.slice(-4)}`
-            : `Subscription: ${selectedPlanInfo.name} - Paid with card ending in ${cardToUse.cardNumber.slice(-4)}`,
-          amount: -cost,
-          type: "expense",
-          category: "Subscriptions"
-        });
-      }
-      
-      setShowConfirm(false);
-      setShowSuccess(true);
-      
-      setTimeout(() => {
-        if (onSubscriptionSuccess) onSubscriptionSuccess();
-        onClose();
-      }, 3000);
-    } catch (e: any) {
-      console.error(e);
-      setErrorMsg(e.message || "Failed to upgrade plan");
-    }
-    setActionLoading(null);
-  };
+
 
   if (loading) {
     return (
@@ -210,7 +182,7 @@ export default function SubscriptionModal({
           )}
           
           <button 
-            onClick={executePurchase}
+            onClick={() => {}}
             disabled={actionLoading !== null}
             className="w-full py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-lg shadow-indigo-500/25 transition-colors flex items-center justify-center gap-2"
           >
@@ -262,7 +234,7 @@ export default function SubscriptionModal({
     {
       id: "premium",
       name: isRtl ? "البرو (Premium)" : "FinX Premium",
-      price: "$9.99",
+      price: "$1.99",
       period: isRtl ? "/ شهر" : "/ mo",
       desc: isRtl ? "أدوات احترافية للنمو المالي" : "Pro tools for financial growth",
       popular: true,
@@ -280,7 +252,7 @@ export default function SubscriptionModal({
     {
       id: "elite",
       name: isRtl ? "النخبة (Elite)" : "FinX Elite",
-      price: "$24.99",
+      price: "$4.99",
       period: isRtl ? "/ شهر" : "/ mo",
       desc: isRtl ? "مجموعة الصلاحيات الكاملة اللامحدودة" : "The complete unlimited suite",
       features: [
@@ -378,14 +350,18 @@ export default function SubscriptionModal({
                   ) : (
                     <button 
                       onClick={() => handleUpgradeClick(plan.id as "premium" | "elite", plan.name, plan.price)}
-                      disabled={actionLoading !== null}
-                      className={`w-full h-12 rounded-2xl font-bold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer relative overflow-hidden group
-                        ${plan.popular 
-                          ? 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-500/25' 
-                          : 'bg-white hover:bg-slate-100 text-slate-900'}`}
+                      disabled={actionLoading !== null || plan.id !== "free"}
+                      className={`w-full h-12 rounded-2xl font-bold text-sm transition-all flex items-center justify-center gap-2 relative overflow-hidden group
+                        ${plan.id !== "free" ? 'bg-slate-800 text-slate-400 cursor-not-allowed' : plan.popular 
+                          ? 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-500/25 cursor-pointer' 
+                          : 'bg-white hover:bg-slate-100 text-slate-900 cursor-pointer'}`}
                     >
                       {actionLoading === plan.id ? (
                         <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin"></div>
+                      ) : plan.id !== "free" ? (
+                        <>
+                          {isRtl ? "الدفع غير متاح" : "Payment Not Configured"}
+                        </>
                       ) : (
                         <>
                           <CreditCard className="w-4 h-4" />

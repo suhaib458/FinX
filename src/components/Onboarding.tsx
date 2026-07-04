@@ -10,7 +10,7 @@ interface OnboardingProps {
   setUserRole: (role: string) => void;
 }
 
-type Role = "job_seeker" | "student" | "founder" | "investor" | "finance_tracker";
+type Role = "student" | "founder" | "investor" | "finance_tracker";
 type Goal = "upload_cv" | "search_jobs" | "practice_interviews" | "analyze_finances" | "upload_statement" | "create_project" | "explore_investments";
 
 export default function Onboarding({ lang, onComplete, setUserRole }: OnboardingProps) {
@@ -92,7 +92,6 @@ export default function Onboarding({ lang, onComplete, setUserRole }: Onboarding
   };
 
   const roles: { id: Role; label: string; icon: React.ReactNode }[] = [
-    { id: "job_seeker", label: t.roleJobSeeker, icon: <Briefcase className="w-5 h-5" /> },
     { id: "student", label: t.roleStudent, icon: <BookOpen className="w-5 h-5" /> },
     { id: "founder", label: t.roleFounder, icon: <Rocket className="w-5 h-5" /> },
     { id: "investor", label: t.roleInvestor, icon: <LineChart className="w-5 h-5" /> },
@@ -100,9 +99,9 @@ export default function Onboarding({ lang, onComplete, setUserRole }: Onboarding
   ];
 
   const goals: { id: Goal; label: string; icon: React.ReactNode; validFor: Role[] }[] = [
-    { id: "upload_cv", label: t.goalUploadCV, icon: <Upload className="w-5 h-5" />, validFor: ["job_seeker", "student"] },
-    { id: "search_jobs", label: t.goalSearchJobs, icon: <Search className="w-5 h-5" />, validFor: ["job_seeker", "student"] },
-    { id: "practice_interviews", label: t.goalPracticeInterviews, icon: <Target className="w-5 h-5" />, validFor: ["job_seeker", "student"] },
+    { id: "upload_cv", label: t.goalUploadCV, icon: <Upload className="w-5 h-5" />, validFor: ["student"] },
+    { id: "search_jobs", label: t.goalSearchJobs, icon: <Search className="w-5 h-5" />, validFor: ["student"] },
+    { id: "practice_interviews", label: t.goalPracticeInterviews, icon: <Target className="w-5 h-5" />, validFor: ["student"] },
     { id: "analyze_finances", label: t.goalAnalyzeFinances, icon: <PieChart className="w-5 h-5" />, validFor: ["finance_tracker", "student", "founder"] },
     { id: "upload_statement", label: t.goalUploadStatement, icon: <Upload className="w-5 h-5" />, validFor: ["finance_tracker"] },
     { id: "create_project", label: t.goalCreateProject, icon: <Rocket className="w-5 h-5" />, validFor: ["founder"] },

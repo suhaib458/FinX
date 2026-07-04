@@ -1,7 +1,14 @@
 node_modules/
+dist/
+dist-server/
 build/
 coverage/
 .DS_Store
 *.log
 .env*
 !.env.example
+firebase-service-account.json
+*service-account*.json
+*firebase-admin*.json
+.firebase/
+.cache/

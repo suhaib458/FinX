@@ -126,26 +126,7 @@ export default function ServicesTab({ lang, onNavigate, onSendToCoach }: Service
     },
   ];
 
-  const aiServices = [
-    { 
-      title: lang === "ar" ? "المستشار الذكي" : "AI Advisor", 
-      desc: lang === "ar" ? "مساعدك للإجابة عن تعقيدات أموالك." : "Assistant to answer financial questions.",
-      icon: <BrainCircuit className="w-5 h-5 text-purple-500" />, 
-      action: () => handleAction("Smart Advisor", "tab", "coach") 
-    },
-    { 
-      title: lang === "ar" ? "تحليل المستندات" : "Document Parsing", 
-      desc: lang === "ar" ? "تحليل مالي للمستندات." : "Fast parsing of financial files.",
-      icon: <FileSearch className="w-5 h-5 text-indigo-500" />, 
-      action: () => handleAction("Document Analysis", "coach", lang === "ar" ? "لدي مستندات أريد منك مراجعتها واستخراج البيانات المهمة منها." : "I have documents that I want you to review and extract insights from.") 
-    },
-    { 
-      title: lang === "ar" ? "التحليل البصري" : "Image Analysis", 
-      desc: lang === "ar" ? "معالجة وتحليل الإيصالات بالصور." : "Analyze receipts and images.",
-      icon: <Cpu className="w-5 h-5 text-emerald-500" />, 
-      action: () => handleAction("Image Analysis", "coach", lang === "ar" ? "سأقوم برفع صورة ورجاءاً قم بتحليل محتواها وتوضيحه." : "I will upload an image. Please analyze its contents for me.") 
-    },
-  ];
+  const aiServices: any[] = [];
 
   const allCategories = [
     { title: t.financial, items: financialServices },

@@ -1,5 +1,5 @@
-import { db } from "./firebase";
-import { collection, doc, setDoc, query, getDocs, orderBy, where, deleteDoc } from "firebase/firestore";
+import { auth, db } from "./firebase";
+import { collection, query, getDocs, orderBy, where } from "firebase/firestore";
 import { FinanceService } from "../services/FinanceService";
 import { getCareerProfile } from "./career";
 import { getInterviewHistory } from "./interview";
@@ -18,9 +18,37 @@ export interface AnalyticsReport {
   createdAt: string;
 }
 
+async function apiCall(endpoint: string, method: string = 'GET', body?: any) {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error("Unauthorized");
+
+  const headers: Record<string, string> = {
+    'Authorization': `Bearer ${token}`
+  };
+
+  if (body) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  const response = await fetch(endpoint, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.error || `HTTP error! status: ${response.status}`);
+  }
+
+  return await response.json();
+}
+
 export const AnalyticsService = {
   async getReports(uid: string): Promise<AnalyticsReport[]> {
     try {
+      // Reading own reports is allowed via client SDK, but we can also use the backend API if we prefer.
+      // We will stick to client SDK since it's already written and valid per rules.
       const q = query(
         collection(db, "users", uid, "analyticsReports"),
         orderBy("createdAt", "desc")
@@ -35,10 +63,9 @@ export const AnalyticsService = {
 
   async deleteReport(uid: string, reportId: string): Promise<void> {
     try {
-      const docRef = doc(db, "users", uid, "analyticsReports", reportId);
-      await deleteDoc(docRef);
+      await apiCall(`/api/analytics/reports/${reportId}`, 'DELETE');
     } catch (error) {
-      console.error("Failed to delete report:", error);
+      console.error("Failed to delete report via API:", error);
       throw error;
     }
   },
@@ -131,25 +158,28 @@ export const AnalyticsService = {
       metrics = {};
     }
 
-    const reportId = `rep_${Date.now()}`;
-    const report: AnalyticsReport = {
-      id: reportId,
-      uid,
-      reportType: type,
-      dateRange: { start: new Date().toISOString(), end: new Date().toISOString() },
-      summary,
-      insights,
-      metrics,
-      createdAt: new Date().toISOString()
-    };
-
     try {
-      const docRef = doc(db, "users", uid, "analyticsReports", reportId);
-      await setDoc(docRef, report);
+      // POST the report data to backend API to be saved securely
+      const response = await apiCall('/api/analytics/reports', 'POST', {
+        reportType: type,
+        summary,
+        insights,
+        metrics
+      });
+      return response as AnalyticsReport;
     } catch (e) {
-      console.warn("Could not save report to Firestore", e);
+      console.warn("Could not save report via API", e);
+      // Return a temporary client-side object for UI resilience
+      return {
+        id: `temp_${Date.now()}`,
+        uid,
+        reportType: type,
+        dateRange: { start: new Date().toISOString(), end: new Date().toISOString() },
+        summary,
+        insights,
+        metrics,
+        createdAt: new Date().toISOString()
+      };
     }
-
-    return report;
   }
 };

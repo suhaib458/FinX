@@ -1,60 +1,72 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isSignedIn() { return request.auth != null; }
-    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
-
-    match /users/{userId} {
-      allow read: if isOwner(userId);
-      allow create: if isOwner(userId) && (!request.resource.data.keys().hasAny(['subscription', 'usage']));
-      allow update: if isOwner(userId) && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['subscription', 'usage']));
+    match /users/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null && request.auth.uid == uid && !('subscription' in request.resource.data);
+      allow update: if request.auth != null && request.auth.uid == uid && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['subscription']));
+      allow delete: if request.auth != null && request.auth.uid == uid;
       
-      match /passkeys/{document=**} {
-        allow read: if isOwner(userId);
-        allow write: if false; // Only server can write passkeys
+      match /settings/{document} {
+        allow read: if request.auth != null && request.auth.uid == uid;
+        allow create: if request.auth != null && request.auth.uid == uid && (document != 'smsPreferences' || request.resource.data.verified == false);
+        allow update: if request.auth != null && request.auth.uid == uid && (document != 'smsPreferences' || (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['verified']) || request.resource.data.verified == false));
+        allow delete: if request.auth != null && request.auth.uid == uid;
       }
-      
-      match /usage/{document=**} {
-        allow read: if isOwner(userId);
-        allow write: if false; // Only server can update usage
+      match /notes/{noteId} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
       }
-      
-      match /{document=**} {
-        allow read, write: if isOwner(userId);
+      match /notifications/{notificationId} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
+      }
+      match /rewardProfile/{docId} {
+        allow read: if request.auth != null && request.auth.uid == uid;
+        allow write: if false;
+      }
+      match /rewardsActivity/{activityId} {
+        allow read: if request.auth != null && request.auth.uid == uid;
+        allow write: if false;
+      }
+      match /recommendations/{recommendationId} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
+      }
+      match /analyticsReports/{reportId} {
+        allow read: if request.auth != null && request.auth.uid == uid;
+        allow write: if false;
+      }
+      match /interviews/{interviewId} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
+      }
+      match /passkeys/{passkeyId} {
+        allow read: if request.auth != null && request.auth.uid == uid;
+        allow write: if false;
+      }
+      match /usage/{usageId} {
+        allow read: if request.auth != null && request.auth.uid == uid;
+        allow write: if false;
       }
     }
 
     match /conversations/{document} {
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow read, delete: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
+      allow read, update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
+      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
     }
-
-    match /finx_projects/{document} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn() && request.resource.data.founderId == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.founderId == request.auth.uid && request.resource.data.founderId == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.founderId == request.auth.uid;
-    }
-
-    match /finx_investment_requests/{document} {
-      allow create: if isSignedIn() && request.resource.data.investorId == request.auth.uid;
-      allow read: if isSignedIn() && (resource.data.investorId == request.auth.uid || resource.data.founderId == request.auth.uid);
-      allow update: if isSignedIn() && request.auth.uid == resource.data.founderId && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
-      allow delete: if false;
-    }
-
-    match /finx_conversations/{document} {
-      allow create: if isSignedIn() && request.resource.data.investorId == request.auth.uid;
-      allow read: if isSignedIn() && (resource.data.investorId == request.auth.uid || resource.data.founderId == request.auth.uid);
-      allow update: if false;
-      allow delete: if false;
-    }
-    
     match /savedItems/{document} {
-      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
-      allow read, delete: if isSignedIn() && resource.data.uid == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
+      allow read, update, delete: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
+    }
+    match /finx_projects/{document} {
+      allow read: if true;
+      allow update, delete: if request.auth != null && resource.data.founderId == request.auth.uid;
+      allow create: if request.auth != null && request.resource.data.founderId == request.auth.uid;
+    }
+    match /finx_investment_requests/{document} {
+      allow read, update, delete: if request.auth != null && (resource.data.investorId == request.auth.uid || resource.data.founderId == request.auth.uid);
+      allow create: if request.auth != null && (request.resource.data.investorId == request.auth.uid || request.resource.data.founderId == request.auth.uid);
+    }
+    match /finx_conversations/{document} {
+      allow read, update, delete: if request.auth != null && (resource.data.founderId == request.auth.uid || resource.data.investorId == request.auth.uid);
+      allow create: if request.auth != null && (request.resource.data.founderId == request.auth.uid || request.resource.data.investorId == request.auth.uid);
     }
 
     match /{document=**} {
@@ -62,4 +74,3 @@ service cloud.firestore {
     }
   }
 }
-

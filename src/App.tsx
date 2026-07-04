@@ -20,10 +20,10 @@ import {
 import DeviceShell from "./components/DeviceShell";
 import Onboarding from "./components/Onboarding";
 import Dashboard from "./components/Dashboard";
-import AICoach from "./components/AICoach";
-import HealthRatio from "./components/HealthRatio";
-import StatementParser from "./components/StatementParser";
-import CardScanner from "./components/CardScanner";
+const AICoach = React.lazy(() => import("./components/AICoach"));
+const HealthRatio = React.lazy(() => import("./components/HealthRatio"));
+const StatementParser = React.lazy(() => import("./components/StatementParser"));
+const CardScanner = React.lazy(() => import("./components/CardScanner"));
 import SettingsTab from "./components/SettingsTab";
 import LaunchVideo from "./components/LaunchVideo";
 import WelcomeScreen from "./components/WelcomeScreen";
@@ -37,23 +37,23 @@ import { doc, getDoc, setDoc } from "firebase/firestore";
 import { UserRepository } from "./repositories/UserRepository";
 import { ProfileService } from "./services/ProfileService";
 
-import FinancialNotes from "./components/FinancialNotes";
-import ServicesTab from "./components/ServicesTab";
-import DebtPlanner from "./components/DebtPlanner";
+const FinancialNotes = React.lazy(() => import("./components/FinancialNotes"));
+const ServicesTab = React.lazy(() => import("./components/ServicesTab"));
+const DebtPlanner = React.lazy(() => import("./components/DebtPlanner"));
 import MagneticWrapper from "./components/MagneticWrapper";
 import Header from "./components/Header";
-import NashmiProTab from "./components/NashmiProTab";
-import RewardsTab from "./components/RewardsTab";
-import WorkspaceCalendar from "./components/WorkspaceCalendar";
-import WorkspaceChat from "./components/WorkspaceChat";
-import CareerProfileScreen from "./components/CareerProfileScreen";
-import AIInterviewSimulator from "./components/AIInterviewSimulator";
-import ProjectsTab from "./components/ProjectsTab";
-import NotificationCenter from "./components/NotificationCenter";
-import SearchTab from "./components/SearchTab";
-import SavedTab from "./components/SavedTab";
-import AnalyticsTab from "./components/AnalyticsTab";
-import RecommendationsTab from "./components/RecommendationsTab";
+const NashmiProTab = React.lazy(() => import("./components/NashmiProTab"));
+const RewardsTab = React.lazy(() => import("./components/RewardsTab"));
+const WorkspaceCalendar = React.lazy(() => import("./components/WorkspaceCalendar"));
+const WorkspaceChat = React.lazy(() => import("./components/WorkspaceChat"));
+const CareerProfileScreen = React.lazy(() => import("./components/CareerProfileScreen"));
+const AIInterviewSimulator = React.lazy(() => import("./components/AIInterviewSimulator"));
+const ProjectsTab = React.lazy(() => import("./components/ProjectsTab"));
+const NotificationCenter = React.lazy(() => import("./components/NotificationCenter"));
+const SearchTab = React.lazy(() => import("./components/SearchTab"));
+const SavedTab = React.lazy(() => import("./components/SavedTab"));
+const AnalyticsTab = React.lazy(() => import("./components/AnalyticsTab"));
+const RecommendationsTab = React.lazy(() => import("./components/RecommendationsTab"));
 import { FinanceService } from "./services/FinanceService";
 import { translations } from "./translations";
 import { FinancialAnalysis, ChatMessage, Transaction, SpendingCategory, ActiveCard } from "./types";
@@ -584,7 +584,14 @@ function AppContent() {
 
       {/* Main active route scroll screen container */}
       <div className="flex-1 overflow-hidden flex flex-col relative bg-bg-primary">
-        {renderActiveScreen()}
+        <React.Suspense fallback={
+          <div className="flex-1 flex flex-col items-center justify-center p-6 text-center text-text-secondary bg-bg-primary">
+            <div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mb-4"></div>
+            <p className="text-sm font-medium">{lang === "ar" ? "جاري تحميل القسم..." : "Loading section..."}</p>
+          </div>
+        }>
+          {renderActiveScreen()}
+        </React.Suspense>
       </div>
 
       {/* Structured Bottom Navigation dock */}

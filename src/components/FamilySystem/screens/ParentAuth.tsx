@@ -60,6 +60,7 @@ export default function ParentAuth() {
           <div className="text-center mb-8 w-full">
           <h1 className="text-2xl font-bold tracking-tight text-text-primary mb-2">دخول ولي الأمر</h1>
           <p className="text-sm text-text-secondary">يرجى تأكيد هويتك للوصول إلى لوحة التحكم</p>
+          <p className="text-xs text-rose-500 dark:text-rose-400 mt-2 font-bold">(Demo Only - Not Bank Grade Authentication)</p>
         </div>
 
         {error && (

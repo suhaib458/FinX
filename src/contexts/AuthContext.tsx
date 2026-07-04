@@ -26,22 +26,20 @@ export function useAuth() {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [isPhoneVerified, setIsPhoneVerified] = useState(true);
+  const [isPhoneVerified, setIsPhoneVerified] = useState(false);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      setIsPhoneVerified(false);
       setCurrentUser(user);
       
       if (user) {
         try {
           const prefsDoc = await getDoc(doc(db, "users", user.uid, "settings", "smsPreferences"));
           const prefsData = prefsDoc.data();
-          if (!prefsData?.verified) {
-             setIsPhoneVerified(false);
-             setAuthLoading(false);
-             return;
+          if (prefsData && prefsData.verified === true) {
+            setIsPhoneVerified(true);
           }
-          setIsPhoneVerified(true);
         } catch (e) {
           console.error("Error checking phone verification:", e);
         }

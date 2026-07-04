@@ -78,7 +78,7 @@ export default function WelcomeScreen({ name, onComplete, lang }: WelcomeScreenP
   ];
 
   return (
-    <div className={`fixed inset-0 z-50 bg-transparent flex flex-col items-center justify-center overflow-hidden ${isRtl ? 'font-arabic' : 'font-sans'}`} dir={isRtl ? 'rtl' : 'ltr'}>
+    <div className={`absolute inset-0 z-50 bg-transparent flex flex-col items-center justify-center overflow-hidden ${isRtl ? 'font-arabic' : 'font-sans'}`} dir={isRtl ? 'rtl' : 'ltr'}>
       
       {/* Background Ambience */}
       <div className="absolute inset-0 flex items-center justify-center opacity-40 pointer-events-none">

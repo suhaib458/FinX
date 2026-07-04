@@ -45,6 +45,7 @@ export default function ChildAuth() {
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-text-primary mb-2">دخول الأبناء</h1>
           <p className="text-sm text-text-secondary">أدخل معرّف الحساب ورمز الدخول الخاص بك</p>
+          <p className="text-xs text-rose-500 dark:text-rose-400 mt-2 font-bold">(Demo Only - Not Bank Grade Authentication)</p>
         </div>
 
         {error && (
