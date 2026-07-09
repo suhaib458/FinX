@@ -19,7 +19,7 @@ export interface Project {
   timeline: string;
   location: string;
   summary: string;
-  status: 'active' | 'archived' | 'funded';
+  status: 'pending_review' | 'approved' | 'active' | 'rejected' | 'archived' | 'funded' | 'closed';
   createdAt?: any;
 }
 
@@ -109,11 +109,11 @@ export const getProjects = async (): Promise<Project[]> => {
   try {
     const q = query(
       collection(db, PROJECTS_COLLECTION),
-      where('status', '==', 'active')
+      where('status', 'in', ['active', 'approved'])
     );
     const snapshot = await getDocs(q);
     const results = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Project));
-    if (results.length === 0) return MOCK_PROJECTS;
+    if (results.length === 0) return MOCK_PROJECTS as Project[];
     return results;
   } catch (err) {
     console.error("Error fetching projects:", err);
@@ -132,6 +132,21 @@ export const getOwnerProjects = async (founderId: string): Promise<Project[]> =>
     return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Project));
   } catch (err) {
     console.error("Error fetching owner projects:", err);
+    return [];
+  }
+};
+
+// Admin: Get pending projects
+export const adminGetPendingProjects = async (): Promise<Project[]> => {
+  try {
+    const q = query(
+      collection(db, PROJECTS_COLLECTION),
+      where('status', '==', 'pending_review')
+    );
+    const snapshot = await getDocs(q);
+    return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Project));
+  } catch (err) {
+    console.error("Error fetching pending projects:", err);
     return [];
   }
 };
@@ -158,6 +173,18 @@ export const updateProject = async (projectId: string, updates: Partial<Project>
     return true;
   } catch (err) {
     console.error("Error updating project:", err);
+    return false;
+  }
+};
+
+// Update project status (for admins)
+export const updateProjectStatus = async (projectId: string, status: Project['status']): Promise<boolean> => {
+  try {
+    const docRef = doc(db, PROJECTS_COLLECTION, projectId);
+    await updateDoc(docRef, { status });
+    return true;
+  } catch (err) {
+    console.error("Error updating project status:", err);
     return false;
   }
 };

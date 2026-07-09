@@ -36,21 +36,15 @@ export default function SavedTab({ lang, user }: SavedTabProps) {
 
   const getIcon = (type: string) => {
     switch (type) {
-      case "job": return <Briefcase className="w-5 h-5 text-blue-500" />;
       case "project": return <Rocket className="w-5 h-5 text-indigo-500" />;
-      case "note": return <FileText className="w-5 h-5 text-amber-500" />;
       case "finance": return <PieChart className="w-5 h-5 text-emerald-500" />;
-      case "interview": return <Target className="w-5 h-5 text-rose-500" />;
       default: return <Bookmark className="w-5 h-5 text-text-secondary" />;
     }
   };
 
   const getTypeLabel = (type: string) => {
-    if (type === "job") return t.jobsResults || "Job";
     if (type === "project") return t.projectsResults || "Project";
-    if (type === "note") return t.notesResults || "Note";
     if (type === "finance") return t.financeResults || "Finance";
-    if (type === "interview") return t.interviewsResults || "Interview";
     return type;
   };
 
@@ -90,7 +84,7 @@ export default function SavedTab({ lang, user }: SavedTabProps) {
         </div>
         
         <div className="flex items-center gap-2 mt-4 overflow-x-auto pb-1 scrollbar-hide no-scrollbar -mx-2 px-2">
-          {["all", "job", "project", "note", "finance", "interview"].map(type => (
+          {["all", "project", "finance"].map(type => (
             <button
               key={type}
               onClick={() => setFilterType(type)}

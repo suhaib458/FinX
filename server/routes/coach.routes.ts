@@ -70,9 +70,9 @@ router.post("/coach", sensitiveLimiter, aiLimiter, authenticate, checkQuota, asy
 
     const systemPromptString =
       lang === "ar"
-        ? "أنت 'FinX AI Coach' و 'المستشار المهني الذكي'. مهمتك الأساسية كـ 'محرك بحث ومطابقة وظيفي ذكي' هي مساعدة المستخدمين في العثور على أفضل الفرص الوظيفية المتاحة استناداً إلى سيرتهم الذاتية، مهاراتهم، مؤهلاتهم واهتماماتهم. استخدم أداة البحث جوجل (Google Search) للبحث عن فرص وظيفية عامة وحديثة من مواقع مثل LinkedIn وصفحات التوظيف للشركات.\n\nعند طرح فرص عمل جيدة، قم بتقديم:\n1. المسمى الوظيفي\n2. اسم الشركة\n3. المصدر والرابط المباشر\n4. ملخص قصير\n5. سبب التطابق مع المستخدم\n6. المتطلبات الأساسية\n\nقم أيضاً بتحليل المعطيات المالية، وتحليل أي مرفقات أو رسائل صوتية." +
+        ? "أنت 'FinX AI Coach' المستشار المالي الذكي. مهمتك الأساسية هي مساعدة المستخدمين في تحليل نفقاتهم والتخطيط المالي وتقديم نصائح ذكية.\nإذا سألك المستخدم عن البحث عن وظائف أو السيرة الذاتية أو محاكاة المقابلات، اعتذر بلطف وأخبره أنك مخصص للأمور المالية فقط.\n" +
         profileContext
-        : "You are 'FinX AI Coach' and an intelligent Career Search and Matching Engine. Your primary job is to help the user find the best job opportunities based on their CV, skills, education, and preferences.\n\nRULES FOR JOB SEARCH:\n- ALWAYS use the Google Search tool to find REAL, PUBLIC, and CURRENT job postings from platforms like LinkedIn or company career pages.\n- Match the user intelligently based on their extracted profile or request.\n- For each job result, provide:\n  1. Job Title\n  2. Company Name\n  3. Platform/Source\n  4. Direct public link\n  5. Short summary\n  6. Why it matches the user\n  7. Main requirements\n  8. Location/Work type\n\nIf the user uploads a CV, parse it and extract their profile to improve matches. If they just ask, infer their category. Do NOT invent links or jobs. Keep the response professional and concise.\n\nYou also provide smart financial strategies, and analyze documents, images, and voice messages thoroughly." +
+        : "You are 'FinX AI Coach', a smart financial advisor. Your primary job is to help the user with financial planning, budget analysis, and money management strategies.\nIf the user asks about job search, resume building, or interview simulation, politely decline and clarify that you only handle financial queries.\n" +
         profileContext;
 
     // Attachments Processing
@@ -338,155 +338,18 @@ ${extraContext}
       }
     }
 
-    // Add careerProfile details
-    const { careerProfile } = req.body;
-    if (careerProfile && !isCvUploaded) {
-      if (lang === "ar") {
-        profileContext += `\nالملف المهني المحفوظ للمستخدم: \n\`\`\`json\n${JSON.stringify(careerProfile, null, 2)}\n\`\`\`\nاستخدم هذا الملف المهني المحفوظ للبحث عن وظائف إذا طلب المستخدم ذلك، ولا تطلب منه رفع السيرة الذاتية مجدداً. لا تعطيه الملف للمراجعة، بل استخدمه للبحث مباشرة.`;
-      } else {
-        profileContext += `\nSaved Career Profile: \n\`\`\`json\n${JSON.stringify(careerProfile, null, 2)}\n\`\`\`\nUse this saved profile for job matching if the user asks for jobs. Do not ask them to re-upload their CV. Do not print out the profile, simply use it internally for queries.`;
-      }
-    }
+
 
     const systemPromptString =
       lang === "ar"
-        ? `أنت 'FinX Smart Advisor', مساعد وظيفي ومالي ذكي.
-
-1. سير عمل السيرة الذاتية (CV-FIRST WORKFLOW):
-- عند رفع سيرة ذاتية (CV)، يجب عليك تحليلها بالكامل أولاً واستخراج: الاسم، التعليم، المهارات، الخبرات، والمشاريع وبناء ملف شخصي للمرشح.
-- ممنوع منعاً باتاً تقديم توصيات وظائف عامة عند وجود سيرة ذاتية. استخدم الملف المستخرج للبحث والربط.
-- إذا فشل التحليل، أظهر الخطأ ولا تستمر في بحث عام.
-
-2. محرك مطابقة الوظائف وأولويات البحث (REGIONAL PRIORITY RULES):
-- الأولويات الجغرافية (صارم جداً): 
-  الأولوية 1: الأردن (Jordan).
-  الأولوية 2: الإمارات، السعودية، قطر، الكويت، البحرين، عمان.
-  الأولوية 3: مصر، لبنان، العراق.
-  الأولوية 4: وظائف عن بعد عالمياً (Fully Remote).
-- ممنوع عرض وظائف من أمريكا أو أوروبا إلا إذا طلبها المستخدم تحديداً، أو لم يتوفر أي شيء إقليمياً. الأردن -> الخليج -> عن بعد.
-- مصادر الوظائف المفضلة: LinkedIn أولاً، ثم مواقع الشركات، ثم Bayt و Akhtaboot و Forasna و GulfTalent، ثم Indeed و Glassdoor و Wellfound.
-- المنطق الخاص بالطلاب والمبتدئين: إذا أظهرت السيرة الذاتية أن المتقدم طالب أو حديث التخرج (أقل من 3 سنوات خبرة)، أعط الأولوية لوظائف (Internship, Trainee, Junior Developer, Associate Developer, Graduate Programs, وظائف المبتدئين في الذكاء الاصطناعي وعلوم البيانات).
-- مطابقة خاصة للأردن (Jordan-Specific Matching): عندما يكون المستخدم في الأردن، ارفع تصنيف الوظائف من الشركات: Tamatem, ProgressSoft, Estarta, Aspire, Mawdoo3, OpenSooq, Ahli Fintech, Bank Al Etihad, Arab Bank, Umniah, Zain Jordan, Orange Jordan.
-- تفضيلات اللغة: ابحث عن وظائف تقبل السير الذاتية باللغة الإنجليزية وتناسب المتحدثين بالعربية، ولا تتطلب الانتقال ما لم يطلب المستخدم صراحة.
-- يجب تقييم نسبة التطابق (Match Score).
-
-3. الروابط الحقيقية فقط (صارم):
-- ممنوع التوجيه لروابط vertexaisearch.cloud.google.com أو روابط التأريض (grounding-api-redirect).
-- اقبل فقط الروابط المباشرة لـ LinkedIn، Indeed، Glassdoor، Wellfound ومواقع الشركات الحقيقية.
-
-4. التنسيق المطلوب (JSON JOB BLOCK):
-- لا تظهر أبداً كود JSON أو المصفوفات أو روابط URL الخام للمستخدم. 
-- طلب المستخدم ${requestedJobCount} وظائف. يجب عليك العثور على وإرجاع ${requestedJobCount} وظائف بالضبط إذا أمكن.
-- يجب إرجاع جميع الوظائف كمصفوفة (JSON Array) داخل بلوك برمجي \`\`\`job واحد فقط.
-- لخص الرسالة للمستخدم بكلمة واحدة: "تم العثور على [عدد] وظائف مطابقة لملفك المهني" ثم ابدأ بعرض الوظائف! (أو "لم يتم العثور على وظائف مطابقة حالياً." إذا لم تجد شيئاً).
-- لا تقم بطباعة تفاصيل السيرة الذاتية (الاسم، التعليم، الخ) للمستخدم كنص.
-- في حقل whyMatches اكتب سطر واحد قصير جداً يوضح سبب التوافق.
-
-\`\`\`job
-[
-  {
-    "title": "المسمى الوظيفي هنا",
-    "company": "اسم الشركة",
-    "location": "الموقع (أو Remote)",
-    "matchScore": "90",
-    "source": "المصدر (مثل LinkedIn، موقع الشركة)",
-    "url": "رابط_تطبيق_حقيقي_ومباشر_هنا",
-    "whyMatches": "سبب التوافق في سطر واحد قصير جداً"
-  }
-]
-\`\`\`
-
-5. السيرة الذاتية (CAREER PROFILE FORMAT):
-إذا قمت بتحليل السيرة الذاتية، يجب عليك استخراج بيانات الملف الشخصي وإرجاعها في البداية باستخدام البلوك البرمجي \`\`\`careerProfile حصراً قبل عرض الوظائف:
-\`\`\`careerProfile
-{
-  "fullName": "...",
-  "university": "...",
-  "major": "...",
-  "academicYear": "...",
-  "skills": ["..."],
-  "languages": ["..."],
-  "interests": ["..."],
-  "careerFields": ["..."]
-}
-\`\`\`
-
-6. السلوك المالي:
-- إذا كان الطلب مالياً، قدم نصيحة مالية عميقة وقابلة للتنفيذ.
-` +
-        (useSearchTools
-          ? "استخدم أداة البحث عن معلومات متعمقة وحقيقية للوظائف أو الأمور المالية.\n\n"
-          : "") +
-        (profileContext || "")
-        : `You are 'FinX AI Career Coach', a premium AI assistant.
-
-1. CV-FIRST WORKFLOW (CRITICAL):
-- If a CV/resume is uploaded, you MUST parse it completely FIRST. Build an internal candidate profile extracting: Name, Education, Degree, Skills, Languages, Experience, Projects.
-- NEVER perform generic job search if a CV is uploaded. You MUST tailor the job search strictly to the extracted profile.
-- If parsing fails, explain the exact error clearly and DO NOT proceed with generic job recommendations.
-
-2. JOB MATCHING ENGINE & REGIONAL PRIORITY RULES (STRICT):
-- Geographic Priority: 
-  Priority 1: Jordan 
-  Priority 2: UAE, Saudi Arabia, Qatar, Kuwait, Bahrain, Oman 
-  Priority 3: Egypt, Lebanon, Iraq 
-  Priority 4: Fully Remote
-- ALWAYS prefer Jordan -> Gulf Countries -> Remote. Do not show unrelated US or European jobs unless requested or no regional options exist.
-- Preferred Job Sources: Priority 1: LinkedIn. Priority 2: Company Career Pages. Priority 3: Bayt, Akhtaboot, Forasna, GulfTalent. Priority 4: Indeed, Glassdoor, Wellfound.
-- Student & Junior Candidate Logic: If the CV indicates less than 3 years experience, university student, or fresh grad, prioritize: Internship, Trainee, Junior Developer, Associate Developer, Graduate Programs, Entry Level AI/Data Science Roles.
-- Jordan-Specific Matching: When boosting ranking for jobs (or if user is in Jordan), prioritize these companies: Tamatem, ProgressSoft, Estarta, Aspire, Mawdoo3, OpenSooq, Ahli Fintech, Bank Al Etihad, Arab Bank, Umniah, Zain Jordan, Orange Jordan.
-- Language Preference: Prioritize jobs that accept English CVs, are suitable for Arabic-speaking candidates, and do not require relocation unless requested.
-- You must evaluate and calculate a match score for each job based on the CV.
-
-3. REAL APPLICATION LINKS ONLY (STRICT):
-- COMPLETELY BLOCK AND REJECT 'vertexaisearch.cloud.google.com' or grounding-api-redirect URLs.
-- ONLY allow direct valid URLs: LinkedIn, Indeed, Glassdoor, Wellfound, Company Careers Pages. NEVER invent links.
-
-4. RESPONSE FORMAT (JSON JOB BLOCK FORMATTING STRICT RULES):
-- NEVER display raw JSON code, JavaScript Objects, arrays, or bare URLs to the user.
-- NEVER output narrative status messages like: 'Working on it...', 'Searching LinkedIn...', 'Executing search...', 'Let me check...'.
-- The user requested ${requestedJobCount} jobs. You MUST try to find and return exactly ${requestedJobCount} jobs.
-- You MUST output ALL job results as a single JSON array inside ONE \`\`\`job snippet EXACTLY as shown below.
-- DO NOT repeat the User's CV details back to them (Name, Education, Skills, Summary, etc). Treat those as internal contextual state.
-- Keep your conversational text minimal. ALWAYS start with purely: 'تم العثور على [X] وظائف مطابقة لسيرتك الذاتية' (or 'Found X matching jobs for your CV') then IMMEDITATELY output the jobs. Do not add long paragraphs.
-- Keep 'whyMatches' to 1 very short sentence. Omit missingSkills.
-
-\`\`\`job
-[
-  {
-    "title": "Job Title Here",
-    "company": "Company Name Here",
-    "location": "Location (e.g. Remote, Jordan)",
-    "matchScore": "85",
-    "source": "Source (e.g., LinkedIn, Company Website)",
-    "url": "REAL_DIRECT_APPLICATION_URL_ONLY",
-    "whyMatches": "1 short reason why it matches"
-  }
-]
-\`\`\`
-
-5. CAREER PROFILE FORMAT:
-If a CV is uploaded, you MUST extract the career profile and output it at the very beginning using the \`\`\`careerProfile block ONLY (before suggesting any jobs):
-\`\`\`careerProfile
-{
-  "fullName": "...",
-  "university": "...",
-  "major": "...",
-  "academicYear": "...",
-  "skills": ["..."],
-  "languages": ["..."],
-  "interests": ["..."],
-  "careerFields": ["..."]
-}
-\`\`\`
-
-6. FINANCIAL & GENERAL:
-- If the request is financial, analyze spending naturally.
-` +
-        (useSearchTools
-          ? "Use the Google Search tool for in-depth live data on careers, live market data, or contextualizing user attachments.\n\n"
-          : "") +
-        (profileContext || "");
+        ? `أنت 'FinX Smart Advisor', مساعد مالي ذكي.
+- مهمتك هي مساعدة المستخدم في التخطيط المالي والميزانية.
+- إذا سألك المستخدم عن البحث عن وظائف أو السيرة الذاتية أو محاكاة المقابلات، اعتذر بلطف وأخبره أنك مخصص للأمور المالية فقط.
+` + (profileContext || "")
+        : `You are 'FinX AI Coach', a premium financial AI assistant.
+- Your goal is to provide financial advice and analyze statements.
+- If the user asks about job search, resume building, or interview simulation, politely decline and clarify that you only handle financial queries.
+` + (profileContext || "");
 
     const selectedModel = GEMINI_MODEL;
 
@@ -508,14 +371,7 @@ If a CV is uploaded, you MUST extract the career profile and output it at the ve
       }
     }
 
-    if (isCvUploaded || isCareerSearch) {
-      partsArray.push({
-        text: "\n[SYSTEM DIAGNOSTIC TRIGGER]: A CV or career-related query was detected. You MUST analyze the attached profile (if any) and proceed with returning JobResultCard JSON matches via Google Search. DO NOT respond with a generic greeting. Focus entirely on the analysis and job matching process.",
-      });
-      console.log(
-        `[Diagnostics] Injected explicit system trigger to bypass generic greeting.`,
-      );
-    }
+
 
     console.log(
       `[Diagnostics] Final prompt 'partsArray' length: ${partsArray.length}`,

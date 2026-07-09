@@ -26,7 +26,6 @@ interface HeaderProps {
   tabTitle: string;
   points?: number;
   streak?: number;
-  isPro?: boolean;
 }
 
 export default function Header({ user, lang, setLang, activeTab, setActiveTab, appName }: HeaderProps) {

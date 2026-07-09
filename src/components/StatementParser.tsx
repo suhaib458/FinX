@@ -17,7 +17,6 @@ import {
 import { translations } from "../translations";
 import { Transaction, SpendingCategory } from "../types";
 import { auth } from "../lib/firebase";
-import { getUserSubscription, PLAN_LIMITS } from "../lib/subscription";
 
 interface StatementParserProps {
   lang: "ar" | "en";
@@ -375,15 +374,40 @@ export default function StatementParser({
     setTimeout(() => setSuccessMsg(false), 2500);
   };
 
-  const handleSaveToDrive = async () => {
+  const handleCopyHistory = async () => {
     try {
       setLoading(true);
-      // Simulate API call for demo purposes
-      await new Promise((resolve) => setTimeout(resolve, 800));
+      if (transactions.length === 0) {
+        setErrorMsg(isRtl ? "لا يوجد سجل لنسخه" : "No history to copy");
+        return;
+      }
+
+      let textToCopy = isRtl ? "سجل المعاملات:\n\n" : "Transaction History:\n\n";
+      transactions.forEach((tx) => {
+        const typeStr = tx.amount > 0 ? (isRtl ? "دخل" : "Income") : (isRtl ? "مصروف" : "Expense");
+        const amtStr = `${tx.amount > 0 ? "+" : ""}${tx.amount} JOD`;
+        textToCopy += `- ${tx.desc} | ${amtStr} | ${typeStr} | ${tx.category} | ${tx.date}\n`;
+      });
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(textToCopy);
+      } else {
+        const textArea = document.createElement("textarea");
+        textArea.value = textToCopy;
+        textArea.style.position = "fixed";
+        textArea.style.left = "-9999px";
+        document.body.appendChild(textArea);
+        textArea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textArea);
+      }
+
+      // Show temporary success feedback
       setSuccessMsg(true);
       setTimeout(() => setSuccessMsg(false), 3000);
     } catch (err) {
       console.error(err);
+      setErrorMsg(isRtl ? "فشل النسخ" : "Failed to copy");
     } finally {
       setLoading(false);
     }
@@ -654,12 +678,12 @@ export default function StatementParser({
           </h3>
           <div className="flex items-center gap-3">
             <button
-              onClick={handleSaveToDrive}
+              onClick={handleCopyHistory}
               disabled={transactions.length === 0}
               className="text-[9px] text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 dark:text-indigo-300 font-mono transition-colors flex items-center gap-1 disabled:opacity-50"
             >
-              <HardDrive className="w-3 h-3" />
-              {isRtl ? "نسخ السجل لدرايف" : "Backup to Drive"}
+              <FileText className="w-3 h-3" />
+              {isRtl ? "نسخ السجل" : "Copy History"}
             </button>
             <button
               onClick={() => setShowClearConfirm(true)}

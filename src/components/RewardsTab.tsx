@@ -4,12 +4,11 @@ import { RewardsService, RewardProfile, RewardActivity, RewardsCatalogItem } fro
 
 interface RewardsTabProps {
   lang: "ar" | "en";
-  isPro: boolean;
   profile: RewardProfile;
   uid?: string;
 }
 
-export default function RewardsTab({ lang, isPro, profile, uid }: RewardsTabProps) {
+export default function RewardsTab({ lang, profile, uid }: RewardsTabProps) {
   const isRtl = lang === "ar";
   const [history, setHistory] = useState<RewardActivity[]>([]);
   const [redeeming, setRedeeming] = useState<string | null>(null);
@@ -55,11 +54,6 @@ export default function RewardsTab({ lang, isPro, profile, uid }: RewardsTabProp
             <Award className="w-8 h-8 text-indigo-600 dark:text-indigo-400 mb-3" />
             <h2 className="text-4xl font-bold text-text-primary font-mono tracking-tight">{profile.points}</h2>
             <p className="text-text-primary dark:text-text-secondary text-sm mt-1">{lang === "ar" ? "النقاط الحالية" : "Current Points"}</p>
-            {isPro && (
-              <div className="absolute top-4 right-4 flex items-center gap-1 text-[10px] uppercase font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-2.5 py-1 rounded-full border border-indigo-500/20">
-                <Zap className="w-3 h-3" /> 2x Multiplier
-              </div>
-            )}
           </div>
           
           <div className="p-6 rounded-3xl bg-surface-primary border border-border-primary flex flex-col items-center justify-center text-center relative overflow-hidden shadow-lg">
@@ -89,8 +83,8 @@ export default function RewardsTab({ lang, isPro, profile, uid }: RewardsTabProp
           </div>
           <p className="text-xs text-text-primary dark:text-text-secondary mt-4 leading-relaxed relative z-10">
             {lang === "ar" 
-              ? "استمر في تسجيل الدخول يومياً وإكمال أهدافك لجمع المزيد من النقاط. الاشتراك في باقة نشمي برو يضاعف نقاطك 2x!"
-              : "Keep logging in daily and completing your goals to earn more points. Nashmi Pro doubles your earnings 2x!"}
+              ? "استمر في تسجيل الدخول يومياً وإكمال أهدافك لجمع المزيد من النقاط."
+              : "Keep logging in daily and completing your goals to earn more points."}
           </p>
         </div>
 

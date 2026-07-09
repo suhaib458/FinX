@@ -61,18 +61,9 @@ export interface ChatMessage {
   timestamp: string;
   metadata?: any;
   isError?: boolean;
-  isCvError?: boolean;
+
   rawAttachments?: any[];
   rawPrompt?: string;
-}
-
-export interface FinNote {
-  id: string;
-  title: string;
-  content: string;
-  createdAt: number;
-  updatedAt: number;
-  userId: string;
 }
 
 export interface SystemNotification {
@@ -81,7 +72,7 @@ export interface SystemNotification {
   type: string;
   title: string;
   message: string;
-  category: "finance" | "debt" | "projects" | "career" | "account" | "system";
+  category: "finance" | "debt" | "projects" | "account" | "system";
   priority?: "critical" | "warning" | "info" | "success";
   readStatus: boolean;
   createdAt?: any;

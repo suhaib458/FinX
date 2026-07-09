@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Sparkles, BrainCircuit, Activity, TrendingUp, Target, Briefcase, ArrowRight, ArrowLeft } from "lucide-react";
+import { Sparkles, BrainCircuit, Activity, TrendingUp, Target, ArrowRight, ArrowLeft } from "lucide-react";
 
 interface WelcomeScreenProps {
   name: string | null;
@@ -47,8 +47,7 @@ export default function WelcomeScreen({ name, onComplete, lang }: WelcomeScreenP
     isRtl ? "اكتشف كيف يمكن للذكاء الاصطناعي تحسين ميزانيتك." : "Discover how AI can optimize your budget.",
   ] : [
     isRtl ? "صحتك المالية تحسنت بنسبة 8% هذا الشهر." : "Your financial health improved by 8% this month.",
-    isRtl ? "لديك 3 توصيات جديدة اليوم." : "You have 3 new recommendations today.",
-    isRtl ? "تم اكتشاف فرص وظيفية تناسب مهاراتك." : "Job opportunities matching your skills were found."
+    isRtl ? "لديك 3 توصيات جديدة اليوم." : "You have 3 new recommendations today."
   ];
 
   const randomInsight = aiInsights[Math.floor(Math.random() * aiInsights.length)];
@@ -62,9 +61,9 @@ export default function WelcomeScreen({ name, onComplete, lang }: WelcomeScreenP
       border: "border-emerald-500/20"
     },
     {
-      icon: <Briefcase className="w-6 h-6 text-blue-400" />,
-      title: isRtl ? "التقدم المهني" : "Career Growth",
-      desc: isFirstLogin ? (isRtl ? "طور مسارك المهني" : "Develop your career") : (isRtl ? "+2 فرصة جديدة" : "+2 New Opportunities"),
+      icon: <Target className="w-6 h-6 text-blue-400" />,
+      title: isRtl ? "تخطيط ذكي" : "Smart Planning",
+      desc: isFirstLogin ? (isRtl ? "حدد أهدافك المالية" : "Set financial goals") : (isRtl ? "تخطيط ناجح" : "On Track"),
       bg: "bg-blue-500/10",
       border: "border-blue-500/20"
     },

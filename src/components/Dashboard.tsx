@@ -119,55 +119,6 @@ const Dashboard = ({
     return t.cautionState;
   };
 
-  const renderCareerWidgets = () => (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      {/* Profile & CV Completeness */}
-      <div 
-        onClick={() => setActiveTab("careerProfile")}
-        className="rounded-2xl p-4 bg-surface-primary/80 border border-border-primary shadow-sm cursor-pointer hover:border-indigo-300 dark:hover:border-indigo-700 transition-colors"
-      >
-        <div className="flex justify-between items-start mb-3">
-           <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 flex items-center justify-center">
-             <FileText className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-           </div>
-           <span className="px-2.5 py-1 bg-amber-50 dark:bg-amber-500/10 text-accent-orange text-[10px] font-bold rounded-lg uppercase">
-             {isRtl ? "مطلوب إجراء" : "Action Needed"}
-           </span>
-        </div>
-        <h4 className="text-sm font-bold text-text-primary mb-1">{isRtl ? "استكمل ملفك المهني" : "Complete Career Profile"}</h4>
-        <p className="text-xs text-text-secondary mb-3">{isRtl ? "ارفع سيرتك الذاتية لتحليل فرصك وتطويرها" : "Upload your CV to analyze opportunities"}</p>
-        <div className="w-full bg-bg-secondary rounded-full h-1.5">
-          <div className="bg-indigo-600 h-1.5 rounded-full" style={{ width: '25%' }}></div>
-        </div>
-      </div>
-
-      {/* AI Interview Prep */}
-      <div 
-        onClick={() => setActiveTab("interviewSimulator")}
-        className="rounded-2xl p-4 bg-indigo-600 dark:bg-indigo-900 border border-indigo-500 dark:border-indigo-800 shadow-sm cursor-pointer hover:bg-indigo-700 transition-colors text-white relative overflow-hidden"
-      >
-        <div className="absolute -right-6 -top-6 w-24 h-24 bg-white/10 rounded-full blur-2xl"></div>
-        <div className="flex justify-between items-start mb-3 relative z-10">
-           <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center backdrop-blur-sm">
-             <Target className="w-5 h-5 text-white" />
-           </div>
-        </div>
-        <h4 className="text-sm font-bold text-white mb-1 relative z-10">{isRtl ? "محاكي المقابلات بالذكاء الاصطناعي" : "AI Interview Simulator"}</h4>
-        <p className="text-xs text-indigo-100 relative z-10">{isRtl ? "استعد للوظيفة مع محاكي حي يقيم أداءك" : "Prep for your job with live simulation feedback"}</p>
-      </div>
-      
-      {/* Job Matches (Placeholder) */}
-      <div className="md:col-span-2 rounded-2xl p-4 bg-surface-primary/80 border border-border-primary shadow-sm">
-         <h4 className="text-sm font-bold text-text-primary mb-3 flex items-center gap-2">
-           <Briefcase className="w-4 h-4 text-indigo-500" />
-           {isRtl ? "وظائف مقترحة لك" : "Recommended Jobs"}
-         </h4>
-         <div className="text-center py-6 text-text-secondary text-xs">
-           {isRtl ? "ارفع سيرتك الذاتية أولاً لرؤية الوظائف المطابقة" : "Upload your CV first to see matching jobs"}
-         </div>
-      </div>
-    </div>
-  );
 
   const renderFounderWidgets = () => (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -222,43 +173,43 @@ const Dashboard = ({
 
       <div
         onClick={() => setActiveTab("healthScore")}
-        className="rounded-2xl p-4 bg-surface-primary/50 border border-border-primary hover:border-indigo-500/30 active:scale-98 transition-all cursor-pointer flex items-center justify-between gap-4"
+        className="rounded-3xl p-5 bg-surface-primary border border-border-primary hover:border-indigo-500/50 hover:shadow-md active:scale-[0.98] transition-all cursor-pointer flex items-center justify-between gap-5 mt-2"
       >
-        <div className="space-y-1.5 flex-1">
-          <span className="text-[10px] text-zinc-400 uppercase tracking-wider font-mono">
+        <div className="space-y-2 flex-1">
+          <span className="text-[11px] text-text-secondary uppercase tracking-widest font-bold">
             {t.scoreTitle}
           </span>
-          <div className="flex items-center gap-2">
-            <span className={`text-2xl font-black font-mono ${getScoreColor(score)}`}>{score}</span>
-            <span className={`text-xs px-2.5 py-0.5 rounded-full font-bold ${getScoreBg(score)} ${getScoreColor(score)}`}>
+          <div className="flex items-center gap-3">
+            <span className={`text-4xl font-black tracking-tight ${getScoreColor(score)}`}>{score}</span>
+            <span className={`text-xs px-3 py-1 rounded-full font-bold shadow-sm ${getScoreBg(score)} ${getScoreColor(score)}`}>
               {getScoreLabel(score)}
             </span>
           </div>
-          <p className="text-[11px] leading-relaxed text-text-primary dark:text-text-secondary line-clamp-1">
+          <p className="text-[13px] leading-relaxed text-text-secondary line-clamp-2 pr-4 rtl:pr-0 rtl:pl-4">
             {analysis.scoreExplanation}
           </p>
         </div>
 
-        <div className="w-14 h-14 rounded-xl bg-white dark:bg-bg-primary border border-border-primary flex items-center justify-center shrink-0 relative">
-          <svg className="w-12 h-12 transform -rotate-90" viewBox="0 0 48 48">
-            <circle cx="24" cy="24" r="18" className="text-border-primary" strokeWidth="3.5" stroke="currentColor" fill="transparent" />
-            <circle cx="24" cy="24" r="18" className={score >= 80 ? "text-indigo-500" : score >= 60 ? "text-accent-orange" : "text-danger"} strokeWidth="4" strokeDasharray={113} strokeDashoffset={113 - (113 * score) / 100} strokeLinecap="round" fill="transparent" />
+        <div className="w-20 h-20 rounded-2xl bg-bg-secondary border border-border-primary flex items-center justify-center shrink-0 relative shadow-inner">
+          <svg className="w-16 h-16 transform -rotate-90 drop-shadow-sm" viewBox="0 0 48 48">
+            <circle cx="24" cy="24" r="18" className="text-border-primary opacity-50" strokeWidth="4" stroke="currentColor" fill="transparent" />
+            <circle cx="24" cy="24" r="18" className={score >= 80 ? "text-indigo-500" : score >= 60 ? "text-accent-orange" : "text-danger"} strokeWidth="4.5" strokeDasharray={113} strokeDashoffset={113 - (113 * score) / 100} strokeLinecap="round" fill="transparent" />
           </svg>
-          <span className="absolute text-[10px] font-black text-text-primary">{score}%</span>
+          <span className="absolute text-[13px] font-black text-text-primary">{score}%</span>
         </div>
       </div>
       
-      <div className="grid grid-cols-2 gap-3 mt-4">
+      <div className="grid grid-cols-2 gap-4 mt-6">
         {/* Account Analysis */}
         <div
           onClick={() => setActiveTab("upload")}
-          className="rounded-2xl p-4 bg-surface-primary border border-border-primary cursor-pointer shadow-sm hover:border-emerald-500/50 transition-colors flex flex-col justify-between group relative overflow-hidden"
+          className="rounded-3xl p-5 bg-surface-primary border border-border-primary cursor-pointer shadow-sm hover:border-emerald-500/50 hover:shadow-md transition-all flex flex-col justify-between group relative overflow-hidden"
         >
-          <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none -translate-y-1/2 translate-x-1/4"></div>
-          <div className="w-8 h-8 rounded-full bg-emerald-50 dark:bg-emerald-500/10 flex items-center justify-center mb-3 relative z-10 group-hover:scale-110 transition-transform">
-            <FileText className="w-4 h-4 text-accent-green" />
+          <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none -translate-y-1/2 translate-x-1/4"></div>
+          <div className="w-10 h-10 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 flex items-center justify-center mb-4 relative z-10 group-hover:scale-110 transition-transform shadow-sm">
+            <FileText className="w-5 h-5 text-accent-green" />
           </div>
-          <h4 className="text-xs font-bold text-text-primary mb-1 relative z-10">
+          <h4 className="text-[15px] font-bold text-text-primary mb-1 relative z-10">
             {isRtl ? "تحليل الحساب" : "Account Analysis"}
           </h4>
         </div>
@@ -266,13 +217,13 @@ const Dashboard = ({
         {/* Family Financial System */}
         <div
           onClick={() => navigate("/family")}
-          className="rounded-2xl p-4 bg-surface-primary border border-border-primary cursor-pointer shadow-sm hover:border-purple-500/50 transition-colors flex flex-col justify-between group relative overflow-hidden"
+          className="rounded-3xl p-5 bg-surface-primary border border-border-primary cursor-pointer shadow-sm hover:border-purple-500/50 hover:shadow-md transition-all flex flex-col justify-between group relative overflow-hidden"
         >
-          <div className="absolute top-0 right-0 w-24 h-24 bg-purple-500/10 rounded-full blur-2xl pointer-events-none -translate-y-1/2 translate-x-1/4"></div>
-          <div className="w-8 h-8 rounded-full bg-purple-50 dark:bg-purple-500/10 flex items-center justify-center mb-3 relative z-10 group-hover:scale-110 transition-transform">
-            <Users className="w-4 h-4 text-accent-purple" />
+          <div className="absolute top-0 right-0 w-32 h-32 bg-purple-500/10 rounded-full blur-3xl pointer-events-none -translate-y-1/2 translate-x-1/4"></div>
+          <div className="w-10 h-10 rounded-2xl bg-purple-50 dark:bg-purple-500/10 flex items-center justify-center mb-4 relative z-10 group-hover:scale-110 transition-transform shadow-sm">
+            <Users className="w-5 h-5 text-accent-purple" />
           </div>
-          <h4 className="text-xs font-bold text-text-primary mb-1 relative z-10">
+          <h4 className="text-[15px] font-bold text-text-primary mb-1 relative z-10">
             {isRtl ? "نظام العائلة المالي" : "Family Financial System"}
           </h4>
         </div>
@@ -280,13 +231,13 @@ const Dashboard = ({
         {/* Smart Recommendations */}
         <div
           onClick={() => setActiveTab("recommendations")}
-          className="rounded-2xl p-4 bg-surface-primary border border-border-primary cursor-pointer shadow-sm hover:border-amber-500/50 transition-colors flex flex-col justify-between group relative overflow-hidden"
+          className="rounded-3xl p-5 bg-surface-primary border border-border-primary cursor-pointer shadow-sm hover:border-amber-500/50 hover:shadow-md transition-all flex flex-col justify-between group relative overflow-hidden"
         >
-          <div className="absolute top-0 right-0 w-24 h-24 bg-amber-500/10 rounded-full blur-2xl pointer-events-none -translate-y-1/2 translate-x-1/4"></div>
-          <div className="w-8 h-8 rounded-full bg-amber-50 dark:bg-amber-500/10 flex items-center justify-center mb-3 relative z-10 group-hover:scale-110 transition-transform">
-            <Sparkles className="w-4 h-4 text-accent-orange" />
+          <div className="absolute top-0 right-0 w-32 h-32 bg-amber-500/10 rounded-full blur-3xl pointer-events-none -translate-y-1/2 translate-x-1/4"></div>
+          <div className="w-10 h-10 rounded-2xl bg-amber-50 dark:bg-amber-500/10 flex items-center justify-center mb-4 relative z-10 group-hover:scale-110 transition-transform shadow-sm">
+            <Sparkles className="w-5 h-5 text-accent-orange" />
           </div>
-          <h4 className="text-xs font-bold text-text-primary mb-1 relative z-10">
+          <h4 className="text-[15px] font-bold text-text-primary mb-1 relative z-10">
              {t.recommendations || (isRtl ? "التوصيات الذكية" : "Smart Recommendations")}
           </h4>
         </div>
@@ -294,13 +245,13 @@ const Dashboard = ({
         {/* Analytics & Reports */}
         <div
           onClick={() => setActiveTab("analytics")}
-          className="rounded-2xl p-4 bg-surface-primary border border-border-primary cursor-pointer shadow-sm hover:border-indigo-500/50 transition-colors flex flex-col justify-between group relative overflow-hidden"
+          className="rounded-3xl p-5 bg-surface-primary border border-border-primary cursor-pointer shadow-sm hover:border-indigo-500/50 hover:shadow-md transition-all flex flex-col justify-between group relative overflow-hidden"
         >
-          <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-500/10 rounded-full blur-2xl pointer-events-none -translate-y-1/2 translate-x-1/4"></div>
-          <div className="w-8 h-8 rounded-full bg-indigo-50 dark:bg-indigo-500/10 flex items-center justify-center mb-3 relative z-10 group-hover:scale-110 transition-transform">
-            <PieChart className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+          <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none -translate-y-1/2 translate-x-1/4"></div>
+          <div className="w-10 h-10 rounded-2xl bg-indigo-50 dark:bg-indigo-500/10 flex items-center justify-center mb-4 relative z-10 group-hover:scale-110 transition-transform shadow-sm">
+            <PieChart className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
           </div>
-          <h4 className="text-xs font-bold text-text-primary mb-1 relative z-10">
+          <h4 className="text-[15px] font-bold text-text-primary mb-1 relative z-10">
             {t.analytics || (isRtl ? "التحليلات والتقارير" : "Analytics & Reports")}
           </h4>
         </div>
@@ -309,8 +260,7 @@ const Dashboard = ({
   );
 
   return (
-    <div className={`flex-1 overflow-y-auto px-4 py-5 space-y-6 ${isRtl ? "text-right" : "text-left"} bg-[#F7F8FA] dark:bg-transparent`}>
-      {(userRole === "job_seeker" || userRole === "student") && renderCareerWidgets()}
+    <div className={`flex-1 overflow-y-auto px-4 sm:px-6 py-6 space-y-8 ${isRtl ? "text-right" : "text-left"} bg-[#F7F8FA] dark:bg-transparent`}>
       {(userRole === "founder") && renderFounderWidgets()}
       {(userRole === "investor") && renderInvestorWidgets()}
       

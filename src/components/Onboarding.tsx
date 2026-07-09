@@ -11,7 +11,7 @@ interface OnboardingProps {
 }
 
 type Role = "student" | "founder" | "investor" | "finance_tracker";
-type Goal = "upload_cv" | "search_jobs" | "practice_interviews" | "analyze_finances" | "upload_statement" | "create_project" | "explore_investments";
+type Goal = "analyze_finances" | "upload_statement" | "create_project" | "explore_investments";
 
 export default function Onboarding({ lang, onComplete, setUserRole }: OnboardingProps) {
   const [step, setStep] = useState(0);
@@ -99,13 +99,10 @@ export default function Onboarding({ lang, onComplete, setUserRole }: Onboarding
   ];
 
   const goals: { id: Goal; label: string; icon: React.ReactNode; validFor: Role[] }[] = [
-    { id: "upload_cv", label: t.goalUploadCV, icon: <Upload className="w-5 h-5" />, validFor: ["student"] },
-    { id: "search_jobs", label: t.goalSearchJobs, icon: <Search className="w-5 h-5" />, validFor: ["student"] },
-    { id: "practice_interviews", label: t.goalPracticeInterviews, icon: <Target className="w-5 h-5" />, validFor: ["student"] },
     { id: "analyze_finances", label: t.goalAnalyzeFinances, icon: <PieChart className="w-5 h-5" />, validFor: ["finance_tracker", "student", "founder"] },
-    { id: "upload_statement", label: t.goalUploadStatement, icon: <Upload className="w-5 h-5" />, validFor: ["finance_tracker"] },
-    { id: "create_project", label: t.goalCreateProject, icon: <Rocket className="w-5 h-5" />, validFor: ["founder"] },
-    { id: "explore_investments", label: t.goalExploreInvestments, icon: <LineChart className="w-5 h-5" />, validFor: ["investor"] },
+    { id: "upload_statement", label: t.goalUploadStatement, icon: <Upload className="w-5 h-5" />, validFor: ["finance_tracker", "student"] },
+    { id: "create_project", label: t.goalCreateProject, icon: <Rocket className="w-5 h-5" />, validFor: ["founder", "student"] },
+    { id: "explore_investments", label: t.goalExploreInvestments, icon: <LineChart className="w-5 h-5" />, validFor: ["investor", "student"] },
   ];
 
   const filteredGoals = goals.filter(g => selectedRole ? g.validFor.includes(selectedRole) : true);

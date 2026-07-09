@@ -77,8 +77,8 @@ export const RewardsService = {
     return apiCall('/api/rewards/streak', 'POST', { profile });
   },
 
-  async awardPoints(uid: string, amount: number, isPro: boolean, reason: string) {
-    return apiCall('/api/rewards/award', 'POST', { amount, isPro, reason });
+  async awardPoints(actionKey: string) {
+    return apiCall('/api/rewards/award', 'POST', { actionKey });
   },
 
   async redeemReward(uid: string, rewardId: string): Promise<{ success: boolean; error?: string }> {
@@ -90,10 +90,10 @@ export const RewardsService = {
     }
   },
 
-  async unlockAchievement(uid: string, achievementId: string, title: string, pointsAward: number, isPro: boolean) {
+  async unlockAchievement(achievementId: string) {
     try {
       const res = await apiCall('/api/rewards/achievement', 'POST', {
-        achievementId, title, pointsAward, isPro
+        achievementId
       });
       return res.success;
     } catch (e: any) {

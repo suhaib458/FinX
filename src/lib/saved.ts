@@ -12,7 +12,7 @@ import {
   serverTimestamp
 } from "firebase/firestore";
 
-export type SavedItemType = "job" | "project" | "note" | "finance" | "interview";
+export type SavedItemType = "project" | "note" | "finance";
 
 export interface SavedItem {
   id: string; // The document ID in the saved collection, e.g. `<uid>_<itemType>_<itemId>`

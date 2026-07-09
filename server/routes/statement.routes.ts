@@ -5,7 +5,7 @@ import { checkStatementQuota } from '../middleware/quota';
 import { ai, GEMINI_MODEL } from '../services/gemini.service';
 import multer from 'multer';
 
-// Must set up multer here since server.ts uses uploadMiddleware
+// Must set up multer here since server.ts uses uploadMiddleware 
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 15 * 1024 * 1024 }, // 15 MB limit
@@ -118,6 +118,7 @@ Do not invent transactions, balances, statement values, or fake financial data.
                   },
                   required: ["type", "title", "desc"],
                 },
+
               },
               categories: {
                 type: Type.ARRAY,

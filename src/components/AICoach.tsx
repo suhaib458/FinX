@@ -43,11 +43,8 @@ import {
   deleteDoc,
 } from "firebase/firestore";
 import { auth, db } from "../lib/firebase";
-import { getUserSubscription, PLAN_LIMITS } from "../lib/subscription";
-import { saveCareerProfile, getCareerProfile, CareerProfile } from "../lib/career";
 import ReportPreviewModal from "./ReportPreviewModal";
 import Avatar from "./Avatar";
-import JobResultCard from "./JobResultCard";
 import ChatMessageItem from "./ChatMessageItem";
 import { useAICoachHistory } from "../hooks/useAICoachHistory";
 
@@ -87,21 +84,6 @@ const AICoach = ({
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [hasReachedLimit, setHasReachedLimit] = useState(false);
-
-  useEffect(() => {
-    // Check messaging limits
-    if (auth.currentUser && messages.length > 0) {
-      getUserSubscription(auth.currentUser.uid).then(sub => {
-        const limits = PLAN_LIMITS[sub.plan];
-        const userMsgCount = messages.filter(m => m.role === 'user').length;
-        if (limits.aiCoachMessages !== -1 && userMsgCount >= limits.aiCoachMessages) {
-          setHasReachedLimit(true);
-        } else {
-          setHasReachedLimit(false);
-        }
-      });
-    }
-  }, [messages.length]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -594,10 +576,8 @@ const AICoach = ({
         }
 
         try {
-          let userCareerProfile = null;
           let token = "";
           if (auth.currentUser) {
-            userCareerProfile = await getCareerProfile(auth.currentUser.uid);
             token = await auth.currentUser.getIdToken();
           }
 
@@ -618,7 +598,6 @@ const AICoach = ({
               language: lang,
               attachments: processedAttachments,
               retryAttempt: attempt + 1,
-              careerProfile: userCareerProfile,
               portfolioDetails: {
                 income: analysis.monthlyIncome,
                 expenses: analysis.monthlyExpenses,
@@ -784,157 +763,6 @@ const AICoach = ({
 
   const getMarkdownComponents = React.useCallback((msg: ChatMessage) => ({
     code: ({ node, inline, className, children, ...props }: any) => {
-      const match = /language-(\w+)/.exec(className || "");
-      const isJobOrJson = match && (match[1] === "job" || match[1] === "json");
-      const isCareerProfile = match && match[1] === "careerProfile";
-
-      const rawStr = String(children).replace(/\n$/, "");
-
-      if (!inline && isCareerProfile) {
-        try {
-          const profileData = JSON.parse(rawStr) as CareerProfile;
-          // Asynchronously save to Firebase if authenticated
-          if (auth.currentUser) {
-            saveCareerProfile(auth.currentUser.uid, profileData);
-          }
-          // Do not render anything for the career profile block
-          return null;
-        } catch (err) {
-          console.error("Failed to parse career profile:", err);
-          return null;
-        }
-      }
-
-      // Heuristic: even if it's not explicitly labeled as job/json, if it loosely looks like a JSON job object/array, try parsing it.
-      const looksLikeJobJson = !inline && (rawStr.trim().startsWith("{") || rawStr.trim().startsWith("[")) && rawStr.includes('"company"');
-
-      if (!inline && (isJobOrJson || looksLikeJobJson)) {
-        try {
-          const jobData = JSON.parse(rawStr);
-          console.log("PARSED JOBS", jobData);
-
-          const renderJob = (job: any, index: number) => {
-            if (job && (job.title || job.company || job.jobTitle || job.companyName)) {
-              const normalizedJob = {
-                title: job.title || job.jobTitle || "Job Title",
-                company: job.company || job.companyName || "Unknown Company",
-                location: job.location || "Location not specified",
-                matchScore: job.matchScore || job.score || "",
-                url: job.url || job.link || "#",
-                whyMatches: job.whyMatches || job.matchReason || "",
-                source: job.source || "",
-                summary: job.summary || "",
-                missingSkills: job.missingSkills || ""
-              };
-              return <JobResultCard key={index} job={normalizedJob} extractMetadata={msg.metadata?.groundingChunks} isRtl={isRtl} />;
-            }
-            return null;
-          };
-
-          if (Array.isArray(jobData)) {
-            const renderedJobs = jobData.map((job, idx) => renderJob(job, idx)).filter(Boolean);
-            if (renderedJobs.length > 0) return <div className="flex flex-col gap-2 my-2">{renderedJobs}</div>;
-          } else {
-            const renderedOutput = renderJob(jobData, 0);
-            if (renderedOutput) return renderedOutput;
-          }
-        } catch (e) {
-          // Attempt multiple objects or lenient regex extraction
-          try {
-            const matches = rawStr.match(/\{[\s\S]*?\}(?=\s*\{|$)/g);
-            let parsedJobs: any[] = [];
-
-            if (matches && matches.length > 0) {
-              // First try JSON.parse
-              parsedJobs = matches.map(m => {
-                try { return JSON.parse(m); } catch (err) { return null; }
-              }).filter(Boolean);
-            }
-
-            // If JSON array/objects parsing yielded nothing, use a lenient regex extractor
-            if (parsedJobs.length === 0) {
-              // Heuristic regex to pull out standard fields from a busted JSON string
-              const extractVal = (str: string, key: string) => {
-                const r = new RegExp(`"${key}"\\s*:\\s*"([^"]*)"`, 'i');
-                const m = r.exec(str);
-                return m ? m[1] : "";
-              };
-
-              // If it's a single block, just extract one
-              if (extractVal(rawStr, 'title') || extractVal(rawStr, 'company')) {
-                parsedJobs.push({
-                  title: extractVal(rawStr, 'title') || extractVal(rawStr, 'jobTitle'),
-                  company: extractVal(rawStr, 'company') || extractVal(rawStr, 'companyName'),
-                  location: extractVal(rawStr, 'location'),
-                  matchScore: extractVal(rawStr, 'matchScore') || extractVal(rawStr, 'score'),
-                  url: extractVal(rawStr, 'url') || extractVal(rawStr, 'link'),
-                  whyMatches: extractVal(rawStr, 'whyMatches') || extractVal(rawStr, 'matchReason'),
-                  source: extractVal(rawStr, 'source') || extractVal(rawStr, 'source'),
-                });
-              }
-
-              // If we STILL have nothing, and there are multiple raw jobs dumped consecutively without arrays
-              const possibleBlocks = rawStr.split('}{');
-              if (possibleBlocks.length > 1 && parsedJobs.length === 0) {
-                possibleBlocks.forEach(blk => {
-                  const b = "{" + blk.replace(/^\{?/, '').replace(/}?$/, '') + "}";
-                  if (extractVal(b, 'title') || extractVal(b, 'company')) {
-                    parsedJobs.push({
-                      title: extractVal(b, 'title'),
-                      company: extractVal(b, 'company'),
-                      location: extractVal(b, 'location'),
-                      url: extractVal(b, 'url'),
-                      matchScore: extractVal(b, 'matchScore'),
-                      whyMatches: extractVal(b, 'whyMatches'),
-                      source: extractVal(b, 'source'),
-                    });
-                  }
-                });
-              }
-            }
-
-            if (parsedJobs.length > 0) {
-              return (
-                <div className="flex flex-col gap-2 my-2">
-                  {parsedJobs.map((jobData, idx) => {
-                    const normalizedJob = {
-                      title: jobData.title || jobData.jobTitle || "Job Title",
-                      company: jobData.company || jobData.companyName || "Unknown Company",
-                      location: jobData.location || "Location not specified",
-                      matchScore: jobData.matchScore || jobData.score || "",
-                      url: jobData.url || jobData.link || "#",
-                      whyMatches: jobData.whyMatches || jobData.matchReason || "",
-                      source: jobData.source || "",
-                      summary: jobData.summary || "",
-                      missingSkills: jobData.missingSkills || ""
-                    };
-                    return <JobResultCard key={idx} job={normalizedJob} extractMetadata={msg.metadata?.groundingChunks} isRtl={isRtl} />;
-                  })}
-                </div>
-              );
-            }
-          } catch (err2) {
-            // throw to fallback
-          }
-
-          if (rawStr.length > 100) {
-            console.error("JSON PARSE ERROR on job block", rawStr);
-            return (
-              <div className="bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 rounded-xl p-4 my-3 text-rose-600 dark:text-rose-400 text-sm">
-                {isRtl ? "تم العثور على وظائف ولكن تعذر عرضها." : "Jobs found but unable to display them."}
-              </div>
-            );
-          } else {
-            return (
-              <div className="bg-bg-secondary border border-border-primary/50 rounded-xl p-4 my-3 skeleton-loader animate-pulse">
-                <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-1/3 mb-4"></div>
-                <div className="h-3 bg-slate-200 dark:bg-slate-700 rounded w-1/4 mb-2"></div>
-                <div className="h-3 bg-slate-200 dark:bg-slate-700 rounded w-1/2"></div>
-              </div>
-            );
-          }
-        }
-      }
       return !inline ? (
         <pre
           className="bg-slate-950/50 rounded-xl p-3 my-2 overflow-x-auto border border-slate-200/80 dark:border-slate-800/50 text-[11px]"

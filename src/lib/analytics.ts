@@ -1,8 +1,6 @@
 import { auth, db } from "./firebase";
 import { collection, query, getDocs, orderBy, where } from "firebase/firestore";
 import { FinanceService } from "../services/FinanceService";
-import { getCareerProfile } from "./career";
-import { getInterviewHistory } from "./interview";
 import { getOwnerProjects, getOwnerRequests, getInvestorRequests } from "./projects";
 
 export type ReportType = "daily" | "weekly" | "monthly" | "custom";
@@ -76,31 +74,7 @@ export const AnalyticsService = {
     let metrics: any = {};
 
     try {
-      if (userRole === "job_seeker" || userRole === "student") {
-        const careerProfile = await getCareerProfile(uid);
-        const interviews = await getInterviewHistory(uid);
-        
-        let completeness = 0;
-        if (careerProfile) {
-           completeness += 20;
-           if (careerProfile.skills && careerProfile.skills.length > 0) completeness += 20;
-           if (careerProfile.university) completeness += 20;
-           if (careerProfile.linkedinUrl) completeness += 20;
-           if (careerProfile.careerFields && careerProfile.careerFields.length > 0) completeness += 20;
-        }
-
-        const qSaved = query(collection(db, "savedItems"), where("uid", "==", uid), where("itemType", "==", "job"));
-        const savedSnap = await getDocs(qSaved);
-        const savedCount = savedSnap.empty ? 0 : savedSnap.docs.length;
-
-        summary = `You have completed ${completeness}% of your career profile and conducted ${interviews.length} practice interviews.`;
-        
-        insights.push({ title: "Profile completeness", desc: `You reached ${completeness}% completion. ${completeness < 100 ? 'Add more details to stand out.' : 'Great job!'}`, type: completeness > 80 ? "positive" : "warning" });
-        insights.push({ title: "Jobs Saved", desc: `You kept an eye on ${savedCount} jobs.`, type: savedCount > 0 ? "positive" : "neutral" });
-        insights.push({ title: "Interviews", desc: `Practiced ${interviews.length} times.`, type: interviews.length > 0 ? "positive" : "neutral" });
-
-        metrics = { applications: 0, profileViews: savedCount * 2, matchRate: `${Math.round(completeness * 0.8)}%` };
-      } else if (userRole === "founder") {
+      if (userRole === "founder") {
         const myProjects = await getOwnerProjects(uid);
         const myRequests = await getOwnerRequests(uid);
 

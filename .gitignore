@@ -12,3 +12,13 @@ firebase-service-account.json
 *firebase-admin*.json
 .firebase/
 .cache/
+
+# Flutter & Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.idea/
+*.iml
+
+# Temporary files
+clean_report.json

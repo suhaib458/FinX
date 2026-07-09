@@ -76,7 +76,7 @@ export default function RecommendationsTab({ lang, user, userRole, setActiveTab 
 
   const getIcon = (type: string) => {
     switch(type) {
-      case "career": return <Briefcase className="w-4 h-4 text-amber-500" />;
+
       case "finance": return <PieChart className="w-4 h-4 text-emerald-500" />;
       case "project": return <Target className="w-4 h-4 text-indigo-500" />;
       case "productivity": return <Zap className="w-4 h-4 text-rose-500" />;

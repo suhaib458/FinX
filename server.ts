@@ -2327,23 +2327,39 @@ app.post("/api/rewards/streak", apiLimiter, authenticate, async (req, res) => {
   }
 });
 
+// Define server-side reward map
+const REWARD_MAP: Record<string, { points: number, reason: string, cooldownMs?: number }> = {
+  'STATEMENT_ANALYZED': { points: 20, reason: 'Statement Analyzed', cooldownMs: 60 * 1000 },
+  'DEBT_PLAN_CREATED': { points: 30, reason: 'Debt Plan Created', cooldownMs: 60 * 1000 },
+  'INVESTMENT_REQUEST_SENT': { points: 50, reason: 'Investment Request Sent', cooldownMs: 60 * 1000 },
+  'GOAL_CREATED': { points: 15, reason: 'Goal Created', cooldownMs: 60 * 1000 },
+  'FAMILY_MEMBER_ADDED': { points: 25, reason: 'Family Member Added', cooldownMs: 60 * 1000 },
+  'CARD_SCAN_COMPLETED': { points: 10, reason: 'Card Scan Completed', cooldownMs: 60 * 1000 },
+};
+
 // POST /api/rewards/award
 app.post("/api/rewards/award", apiLimiter, authenticate, async (req, res) => {
   const user = (req as any).user;
-  const { amount, isPro, reason } = req.body;
-  if (typeof amount !== 'number' || typeof isPro !== 'boolean' || !reason) {
-    return res.status(400).json({ error: "Invalid award data" });
+  const { actionKey } = req.body;
+  if (!actionKey || typeof actionKey !== 'string') {
+    return res.status(400).json({ error: "Invalid action key" });
   }
 
-  if (amount < 0 || amount > 1000) {
-    return res.status(400).json({ error: "Invalid point amount" });
+  const rewardConfig = REWARD_MAP[actionKey];
+  if (!rewardConfig) {
+    return res.status(400).json({ error: "Unknown action key" });
   }
 
-  const multiplier = isPro ? 2 : 1;
-  const finalAmount = amount * multiplier;
+  const amount = rewardConfig.points;
+  const reason = rewardConfig.reason;
 
   try {
     if (!adminDb) return res.status(503).json({ error: "Firebase Admin not configured" });
+    const userDocSnap = await adminDb.collection("users").doc(user.uid).get();
+    const isPro = userDocSnap.data()?.subscription?.plan === 'premium' || userDocSnap.data()?.subscription?.plan === 'elite';
+    const multiplier = isPro ? 2 : 1;
+    const finalAmount = amount * multiplier;
+
     const profileRef = adminDb.collection("users").doc(user.uid).collection("rewardProfile").doc("main");
 
     await adminDb.runTransaction(async (transaction) => {
@@ -2352,12 +2368,25 @@ app.post("/api/rewards/award", apiLimiter, authenticate, async (req, res) => {
         throw new Error("Profile not found");
       }
       const profile = docSnap.data()!;
+      
+      const now = Date.now();
+      const lastTimestamps = profile.lastActionTimestamps || {};
+      const lastTime = lastTimestamps[actionKey] || 0;
+      const cooldown = rewardConfig.cooldownMs || 60000;
+      
+      if (now - lastTime < cooldown) {
+        throw new Error("Action on cooldown. Please wait before earning this reward again.");
+      }
+
+      lastTimestamps[actionKey] = now;
+
       const newPoints = (profile.points || 0) + finalAmount;
       const newLifetime = (profile.lifetimePoints || 0) + finalAmount;
 
       transaction.update(profileRef, {
         points: newPoints,
-        lifetimePoints: newLifetime
+        lifetimePoints: newLifetime,
+        lastActionTimestamps: lastTimestamps
       });
 
       const activityRef = adminDb!.collection("users").doc(user.uid).collection("rewardsActivity").doc();
@@ -2365,7 +2394,7 @@ app.post("/api/rewards/award", apiLimiter, authenticate, async (req, res) => {
         type: 'earn',
         title: reason,
         pointsAmount: finalAmount,
-        metadata: { baseAmount: amount, multiplier },
+        metadata: { actionKey, baseAmount: amount, multiplier },
         date: FieldValue.serverTimestamp()
       });
     });
@@ -2426,17 +2455,32 @@ app.post("/api/rewards/redeem", apiLimiter, authenticate, async (req, res) => {
   }
 });
 
+const ACHIEVEMENT_MAP: Record<string, { points: number, title: string }> = {
+  '7_day_streak': { points: 50, title: '7-Day Streak' },
+};
+
 // POST /api/rewards/achievement
 app.post("/api/rewards/achievement", apiLimiter, authenticate, async (req, res) => {
   const user = (req as any).user;
-  const { achievementId, title, pointsAward, isPro } = req.body;
+  const { achievementId } = req.body;
 
-  if (!achievementId || !title || typeof pointsAward !== 'number') {
+  if (!achievementId || typeof achievementId !== 'string') {
     return res.status(400).json({ error: "Invalid achievement data" });
   }
 
+  const achievementConfig = ACHIEVEMENT_MAP[achievementId];
+  if (!achievementConfig) {
+    return res.status(400).json({ error: "Unknown achievement" });
+  }
+  
+  const title = achievementConfig.title;
+  const pointsAward = achievementConfig.points;
+
   try {
     if (!adminDb) return res.status(503).json({ error: "Firebase Admin not configured" });
+    const userDocSnap = await adminDb.collection("users").doc(user.uid).get();
+    const isPro = userDocSnap.data()?.subscription?.plan === 'premium' || userDocSnap.data()?.subscription?.plan === 'elite';
+
     const profileRef = adminDb.collection("users").doc(user.uid).collection("rewardProfile").doc("main");
 
     let isAlreadyUnlocked = false;

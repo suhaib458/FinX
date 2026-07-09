@@ -28,8 +28,10 @@ import {
   Trash2
 } from "lucide-react";
 import SaveButton from "./SaveButton";
-import { getProjects, getOwnerProjects, createProject, Project, createInvestmentRequest, InvestmentRequest, getOwnerRequests, getInvestorRequests, updateInvestmentRequest, deleteProject } from "../lib/projects";
+import { getProjects, getOwnerProjects, createProject, Project, createInvestmentRequest, InvestmentRequest, getOwnerRequests, getInvestorRequests, updateInvestmentRequest, deleteProject, adminGetPendingProjects, updateProjectStatus } from "../lib/projects";
 import { useProjectChat } from "../hooks/useProjectChat";
+import { doc, getDoc } from "firebase/firestore";
+import { db } from "../lib/firebase";
 
 interface ProjectsTabProps {
   lang: "ar" | "en";
@@ -41,7 +43,7 @@ const EMPTY_MESSAGES: any[] = [];
 
 export default function ProjectsTab({ lang, user, setActiveTab }: ProjectsTabProps) {
   const isRtl = lang === "ar";
-  const [role, setRole] = useState<"owner" | "investor">("investor");
+  const [role, setRole] = useState<"owner" | "investor" | "admin">("investor");
   const [activeCategory, setActiveCategory] = useState("الكل");
   const [activeProject, setActiveProject] = useState<Project | null>(null);
   const [activeRequestDetail, setActiveRequestDetail] = useState<InvestmentRequest | null>(null);
@@ -63,9 +65,11 @@ export default function ProjectsTab({ lang, user, setActiveTab }: ProjectsTabPro
   
   const [projects, setProjects] = useState<Project[]>([]);
   const [ownerProjects, setOwnerProjects] = useState<Project[]>([]);
+  const [pendingProjects, setPendingProjects] = useState<Project[]>([]);
   const [ownerRequests, setOwnerRequests] = useState<InvestmentRequest[]>([]);
   const [investorRequests, setInvestorRequests] = useState<InvestmentRequest[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [deletingProjectId, setDeletingProjectId] = useState<string | null>(null);
   const [updatingRequestId, setUpdatingRequestId] = useState<string | null>(null);
@@ -97,6 +101,17 @@ export default function ProjectsTab({ lang, user, setActiveTab }: ProjectsTabPro
 
   const loadData = async () => {
     setLoading(true);
+    if (user?.uid && !isAdmin) {
+      try {
+        const userDoc = await getDoc(doc(db, "users", user.uid));
+        if (userDoc.exists() && userDoc.data().role === "admin") {
+          setIsAdmin(true);
+        }
+      } catch (e) {
+        console.error("Error fetching user role", e);
+      }
+    }
+
     if (role === "investor") {
       const projs = await getProjects();
       setProjects(projs);
@@ -104,6 +119,9 @@ export default function ProjectsTab({ lang, user, setActiveTab }: ProjectsTabPro
         const invReqs = await getInvestorRequests(user.uid);
         setInvestorRequests(invReqs);
       }
+    } else if (role === "admin") {
+      const pProjs = await adminGetPendingProjects();
+      setPendingProjects(pProjs);
     } else {
       if (user?.uid) {
         const myProjs = await getOwnerProjects(user.uid);
@@ -186,7 +204,7 @@ export default function ProjectsTab({ lang, user, setActiveTab }: ProjectsTabPro
       timeline: formData.timeline || "6 months",
       location: formData.location || "Remote",
       summary: formData.summary,
-      status: "active"
+      status: "pending_review"
     };
 
     const id = await createProject(newProject);
@@ -221,6 +239,12 @@ export default function ProjectsTab({ lang, user, setActiveTab }: ProjectsTabPro
 
   const handleInvest = async () => {
     if (!user || !activeProject || investing) return;
+    
+    if (activeProject.status !== "active" && activeProject.status !== "approved") {
+      setToastMsg(isRtl ? "هذا المشروع غير متاح للاستثمار حالياً" : "This project is not currently available for investment");
+      setTimeout(() => setToastMsg(""), 3000);
+      return;
+    }
     
     // Check for duplicate request
     if (investorRequests.some(r => r.projectId === activeProject.id)) {
@@ -274,7 +298,7 @@ export default function ProjectsTab({ lang, user, setActiveTab }: ProjectsTabPro
         {/* Unified Hero Section */}
         <div className="flex flex-col gap-4 mt-2">
           <div className="flex justify-center sm:justify-end">
-            <div className="flex bg-slate-200/50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/50 p-1.5 rounded-2xl w-full max-w-[320px] shrink-0 shadow-inner">
+            <div className={`flex bg-slate-200/50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/50 p-1.5 rounded-2xl w-full ${isAdmin ? 'max-w-[420px]' : 'max-w-[320px]'} shrink-0 shadow-inner`}>
               <button 
                 type="button"
                 onClick={(e) => {
@@ -297,6 +321,19 @@ export default function ProjectsTab({ lang, user, setActiveTab }: ProjectsTabPro
               >
                 {t.ownerRole}
               </button>
+              {isAdmin && (
+                <button 
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setRole("admin");
+                  }}
+                  className={`flex-1 sm:w-36 py-2.5 rounded-[12px] text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-2 ${role === 'admin' ? 'bg-white dark:bg-indigo-600 text-indigo-600 dark:text-white shadow-sm ring-1 ring-black/5 dark:ring-white/10' : 'text-text-secondary hover:text-text-primary dark:hover:text-slate-200'}`}
+                >
+                  {isRtl ? "المراجعة" : "Review"}
+                </button>
+              )}
             </div>
 
         </div>
@@ -827,7 +864,7 @@ export default function ProjectsTab({ lang, user, setActiveTab }: ProjectsTabPro
         <div className="flex flex-col gap-4 mt-2">
           {/* Top Toggle Area */}
           <div className="flex justify-center sm:justify-end">
-            <div className="flex bg-slate-200/50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/50 p-1.5 rounded-2xl w-full max-w-[320px] shrink-0 shadow-inner">
+            <div className={`flex bg-slate-200/50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/50 p-1.5 rounded-2xl w-full ${isAdmin ? 'max-w-[420px]' : 'max-w-[320px]'} shrink-0 shadow-inner`}>
               <button 
                 type="button"
                 onClick={(e) => {
@@ -850,6 +887,19 @@ export default function ProjectsTab({ lang, user, setActiveTab }: ProjectsTabPro
               >
                 {t.ownerRole}
               </button>
+              {isAdmin && (
+                <button 
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setRole("admin");
+                  }}
+                  className={`flex-1 py-2.5 rounded-[12px] text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-2 ${role === 'admin' ? 'bg-white dark:bg-indigo-600 text-indigo-600 dark:text-white shadow-sm ring-1 ring-black/5 dark:ring-white/10' : 'text-text-secondary hover:text-text-primary dark:hover:text-slate-200'}`}
+                >
+                  {isRtl ? "المراجعة" : "Review"}
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -918,6 +968,16 @@ export default function ProjectsTab({ lang, user, setActiveTab }: ProjectsTabPro
                          </span>
                          <span className="flex bg-emerald-500/20 backdrop-blur-md border border-emerald-500/30 rounded-full px-2.5 py-1 items-center gap-1.5 text-emerald-100 text-[11px] font-bold shadow-sm">
                            {translateStage(proj.stage)}
+                         </span>
+                         <span className={`flex backdrop-blur-md border rounded-full px-2.5 py-1 items-center gap-1.5 text-[11px] font-bold shadow-sm ${
+                           proj.status === 'pending_review' ? 'bg-amber-500/20 border-amber-500/30 text-amber-100' :
+                           proj.status === 'rejected' ? 'bg-rose-500/20 border-rose-500/30 text-rose-100' :
+                           'bg-emerald-500/20 border-emerald-500/30 text-emerald-100'
+                         }`}>
+                           {proj.status === 'pending_review' ? (isRtl ? 'قيد المراجعة' : 'Pending Review') :
+                            proj.status === 'rejected' ? (isRtl ? 'مرفوض' : 'Rejected') :
+                            proj.status === 'active' || proj.status === 'approved' ? (isRtl ? 'نشط' : 'Active') :
+                            proj.status || (isRtl ? 'نشط' : 'Active')}
                          </span>
                        </div>
                     </div>
@@ -1188,6 +1248,101 @@ export default function ProjectsTab({ lang, user, setActiveTab }: ProjectsTabPro
     );
   };
 
+
+  const handleAdminStatusUpdate = async (projectId: string, status: 'approved' | 'rejected') => {
+    const success = await updateProjectStatus(projectId, status);
+    if (success) {
+      setPendingProjects(prev => prev.filter(p => p.id !== projectId));
+      setToastMsg(isRtl ? "تم التحديث بنجاح" : "Updated successfully");
+      loadData();
+    } else {
+      setToastMsg(isRtl ? "حدث خطأ" : "Error updating project");
+    }
+    setTimeout(() => setToastMsg(""), 3000);
+  };
+
+  const renderAdminView = () => {
+    return (
+      <div className="flex flex-col space-y-8">
+        <div className="flex flex-col gap-4 mt-2">
+          <div className="flex justify-center sm:justify-end">
+            <div className={`flex bg-slate-200/50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/50 p-1.5 rounded-2xl w-full ${isAdmin ? 'max-w-[420px]' : 'max-w-[320px]'} shrink-0 shadow-inner`}>
+              <button 
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setRole("investor");
+                }}
+                className={`flex-1 sm:w-36 py-2.5 rounded-[12px] text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-2 ${role === 'investor' ? 'bg-white dark:bg-indigo-600 text-indigo-600 dark:text-white shadow-sm ring-1 ring-black/5 dark:ring-white/10' : 'text-text-secondary hover:text-text-primary dark:hover:text-slate-200'}`}
+              >
+                {t.investorRole}
+              </button>
+              <button 
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setRole("owner");
+                }}
+                className={`flex-1 sm:w-36 py-2.5 rounded-[12px] text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-2 ${role === 'owner' ? 'bg-white dark:bg-indigo-600 text-indigo-600 dark:text-white shadow-sm ring-1 ring-black/5 dark:ring-white/10' : 'text-text-secondary hover:text-text-primary dark:hover:text-slate-200'}`}
+              >
+                {t.ownerRole}
+              </button>
+              {isAdmin && (
+                <button 
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setRole("admin");
+                  }}
+                  className={`flex-1 sm:w-36 py-2.5 rounded-[12px] text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-2 ${role === 'admin' ? 'bg-white dark:bg-indigo-600 text-indigo-600 dark:text-white shadow-sm ring-1 ring-black/5 dark:ring-white/10' : 'text-text-secondary hover:text-text-primary dark:hover:text-slate-200'}`}
+                >
+                  {isRtl ? "المراجعة" : "Review"}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+        
+        <div className="mt-4">
+          <h2 className="text-3xl font-black text-text-primary mb-3">{isRtl ? "مراجعة المشاريع" : "Project Review"}</h2>
+          <p className="text-text-secondary">{isRtl ? "قم بمراجعة المشاريع الجديدة للموافقة عليها." : "Review new projects for approval."}</p>
+        </div>
+
+        {pendingProjects.length === 0 ? (
+          <div className="py-16 text-center bg-surface-primary border border-border-primary rounded-3xl">
+            <ShieldCheck className="w-12 h-12 mx-auto text-emerald-500 mb-4" />
+            <h3 className="text-lg font-bold text-text-primary">{isRtl ? "لا توجد مشاريع قيد المراجعة" : "No pending projects"}</h3>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {pendingProjects.map(proj => (
+              <div key={proj.id} className="bg-surface-primary border border-border-primary rounded-3xl p-5 flex flex-col gap-4">
+                <div>
+                  <h4 className="font-bold text-lg text-text-primary">{proj.name}</h4>
+                  <p className="text-sm text-text-secondary">{proj.founderName}</p>
+                </div>
+                <div className="bg-bg-secondary rounded-xl p-3">
+                  <p className="text-sm text-text-primary line-clamp-3">{proj.summary}</p>
+                </div>
+                <div className="flex gap-3 mt-auto">
+                  <button onClick={() => handleAdminStatusUpdate(proj.id!, 'approved')} className="flex-1 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-600 font-bold rounded-xl text-sm transition-colors">
+                    {isRtl ? "قبول" : "Approve"}
+                  </button>
+                  <button onClick={() => handleAdminStatusUpdate(proj.id!, 'rejected')} className="flex-1 py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold rounded-xl text-sm transition-colors">
+                    {isRtl ? "رفض" : "Reject"}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="flex-1 overflow-y-auto no-scrollbar flex flex-col" dir={isRtl ? "rtl" : "ltr"}>
       
@@ -1292,6 +1447,8 @@ export default function ProjectsTab({ lang, user, setActiveTab }: ProjectsTabPro
           renderRequestDetailsPage()
         ) : role === "investor" ? (
           renderInvestorView()
+        ) : role === "admin" ? (
+          renderAdminView()
         ) : (
           renderOwnerView()
         )}

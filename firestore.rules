@@ -1,11 +1,52 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    
+    // Helper functions
+    function signedIn() {
+      return request.auth != null;
+    }
+    
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+    
+    // Check custom claims or the /admins collection for admin access
+    function isAdmin() {
+      return signedIn() && (
+        (request.auth.token.admin == true) || 
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+    
+    // Fields that users should never be able to modify themselves
+    function protectedUserFields() {
+      return [
+        'role', 'subscription', 'isAdmin', 'admin', 'permissions',
+        'stripeCustomerId', 'stripeSubscriptionId', 'usage', 'quota',
+        'rewardsBalance', 'passkeys'
+      ];
+    }
+    
+    function doesntAffectProtectedKeys() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(protectedUserFields());
+    }
+    
+    function doesntCreateProtectedKeys() {
+      return !request.resource.data.keys().hasAny(protectedUserFields());
+    }
+
     match /users/{uid} {
-      allow read: if request.auth != null && request.auth.uid == uid;
-      allow create: if request.auth != null && request.auth.uid == uid && !('subscription' in request.resource.data);
-      allow update: if request.auth != null && request.auth.uid == uid && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['subscription']));
-      allow delete: if request.auth != null && request.auth.uid == uid;
+      // Users can read their own document, admins can read all users
+      allow read: if isOwner(uid) || isAdmin();
+      
+      // Users can create their own doc if they don't include protected fields
+      allow create: if isOwner(uid) && doesntCreateProtectedKeys();
+      
+      // Users can update their own doc if they don't modify protected fields
+      allow update: if isOwner(uid) && doesntAffectProtectedKeys() || isAdmin();
+      
+      allow delete: if isOwner(uid) || isAdmin();
       
       match /settings/{document} {
         allow read: if request.auth != null && request.auth.uid == uid;
@@ -55,18 +96,40 @@ service cloud.firestore {
       allow read, update, delete: if request.auth != null && resource.data.uid == request.auth.uid;
       allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
     }
+
     match /finx_projects/{document} {
-      allow read: if true;
-      allow update, delete: if request.auth != null && resource.data.founderId == request.auth.uid;
-      allow create: if request.auth != null && request.resource.data.founderId == request.auth.uid;
+      // Anyone can read active/approved, founders can read their own, admins can read all
+      allow read: if !('status' in resource.data) 
+                  || resource.data.status in ['active', 'approved'] 
+                  || isOwner(resource.data.founderId)
+                  || isAdmin();
+      
+      // Owners can update, but cannot elevate status to active/approved. Admins can update.
+      allow update: if (isOwner(resource.data.founderId) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status']))
+                    || isAdmin();
+      
+      allow delete: if isOwner(resource.data.founderId) || isAdmin();
+      
+      // Enforce pending_review for normal users
+      allow create: if isOwner(request.resource.data.founderId) && (request.resource.data.status == 'pending_review' || isAdmin());
     }
+    
     match /finx_investment_requests/{document} {
-      allow read, update, delete: if request.auth != null && (resource.data.investorId == request.auth.uid || resource.data.founderId == request.auth.uid);
-      allow create: if request.auth != null && (request.resource.data.investorId == request.auth.uid || request.resource.data.founderId == request.auth.uid);
+      allow read, delete: if signedIn() && (resource.data.investorId == request.auth.uid || resource.data.founderId == request.auth.uid);
+      allow create: if signedIn() && (request.resource.data.investorId == request.auth.uid || request.resource.data.founderId == request.auth.uid);
+      // Enforce participant-only access and prevent changing participants
+      allow update: if signedIn() 
+        && (resource.data.investorId == request.auth.uid || resource.data.founderId == request.auth.uid)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['investorId', 'founderId']);
     }
+    
     match /finx_conversations/{document} {
-      allow read, update, delete: if request.auth != null && (resource.data.founderId == request.auth.uid || resource.data.investorId == request.auth.uid);
-      allow create: if request.auth != null && (request.resource.data.founderId == request.auth.uid || request.resource.data.investorId == request.auth.uid);
+      allow read, delete: if signedIn() && (resource.data.founderId == request.auth.uid || resource.data.investorId == request.auth.uid);
+      allow create: if signedIn() && (request.resource.data.founderId == request.auth.uid || request.resource.data.investorId == request.auth.uid);
+      // Enforce participant-only access and prevent changing participants
+      allow update: if signedIn() 
+        && (resource.data.founderId == request.auth.uid || resource.data.investorId == request.auth.uid)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['founderId', 'investorId']);
     }
 
     match /{document=**} {

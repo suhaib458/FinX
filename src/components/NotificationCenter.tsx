@@ -11,7 +11,7 @@ interface NotificationCenterProps {
   setActiveTab?: (tab: any) => void;
 }
 
-type TabType = "all" | "finance" | "debt" | "projects" | "career" | "account";
+type TabType = "all" | "finance" | "debt" | "projects" | "account";
 type FilterType = "all" | "unread" | "pinned";
 
 export default function NotificationCenter({ lang, setActiveTab }: NotificationCenterProps) {
@@ -70,7 +70,7 @@ export default function NotificationCenter({ lang, setActiveTab }: NotificationC
           case "debt": setActiveTab("debtPlanner"); break;
           case "finance": setActiveTab("analytics"); break;
           case "projects": setActiveTab("projects"); break;
-          case "career": setActiveTab("careerProfile"); break;
+
           case "account": setActiveTab("settings"); break;
           case "system": setActiveTab("home"); break;
         }
@@ -223,7 +223,7 @@ export default function NotificationCenter({ lang, setActiveTab }: NotificationC
 
   const getIcon = (cat: string) => {
     switch(cat) {
-      case "career": return <Briefcase className="w-5 h-5 text-purple-500" />;
+
       case "finance": return <DollarSign className="w-5 h-5 text-emerald-500" />;
       case "debt": return <Target className="w-5 h-5 text-rose-500" />;
       case "projects": return <Building2 className="w-5 h-5 text-blue-500" />;
@@ -254,7 +254,7 @@ export default function NotificationCenter({ lang, setActiveTab }: NotificationC
     { id: "finance", labelAr: "المالية", labelEn: "Finance" },
     { id: "debt", labelAr: "الديون", labelEn: "Debt" },
     { id: "projects", labelAr: "المشاريع", labelEn: "Projects" },
-    { id: "career", labelAr: "المسار المهني", labelEn: "Career" },
+
     { id: "account", labelAr: "الحساب", labelEn: "Account" }
   ];
 

@@ -17,9 +17,7 @@ export default function SearchTab({ lang, user, setActiveTab }: SearchTabProps) 
   const [searchTerm, setSearchTerm] = useState("");
   const [isSearching, setIsSearching] = useState(false);
   const [results, setResults] = useState<any>({
-    notes: [],
     projects: [],
-    jobs: [], // mock for now
     finance: [] // mock for now
   });
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
@@ -45,7 +43,7 @@ export default function SearchTab({ lang, user, setActiveTab }: SearchTabProps) 
   const handleSearch = async (queryStr: string) => {
     setSearchTerm(queryStr);
     if (!queryStr.trim()) {
-      setResults({ notes: [], projects: [], jobs: [], finance: [] });
+      setResults({ projects: [], finance: [] });
       setIsSearching(false);
       return;
     }
@@ -53,28 +51,13 @@ export default function SearchTab({ lang, user, setActiveTab }: SearchTabProps) 
     setIsSearching(true);
 
     try {
-      // 1. Search Notes (Mocked local search of firestore usually, but let's fetch all and filter for demo)
-      const qNotes = query(collection(db, "users", user.uid, "notes"), orderBy("createdAt", "desc"), limit(20));
-      const noteDocs = await getDocs(qNotes);
-      const notes = noteDocs.docs.map(d => ({ id: d.id, ...d.data() })) as any[];
-      const matchedNotes = notes.filter(n => n.title?.toLowerCase().includes(queryStr.toLowerCase()) || n.content?.toLowerCase().includes(queryStr.toLowerCase()));
-
-      // Mocked Jobs
-      const mockJobs = [
-        { id: "j1", title: "Senior UI Developer", company: "TechHub Jordan", location: "Amman" },
-        { id: "j2", title: "Financial Analyst", company: "Arab Bank", location: "Amman" },
-        { id: "j3", title: "Product Manager", company: "StartupX", location: "Remote" }
-      ];
-      const matchedJobs = mockJobs.filter(j => j.title.toLowerCase().includes(queryStr.toLowerCase()) || j.company.toLowerCase().includes(queryStr.toLowerCase()));
 
       // Actual Projects from Firestore
       const allProjects = await getProjects();
       const matchedProjects = allProjects.filter(p => p.name.toLowerCase().includes(queryStr.toLowerCase()) || (p.summary && p.summary.toLowerCase().includes(queryStr.toLowerCase())) || (p.problem && p.problem.toLowerCase().includes(queryStr.toLowerCase())) || (p.founderName && p.founderName.toLowerCase().includes(queryStr.toLowerCase())));
 
       setResults({
-        notes: matchedNotes,
         projects: matchedProjects.map(p => ({ id: p.id, title: p.name, desc: p.summary || p.problem, company: p.founderName })),
-        jobs: matchedJobs,
         finance: []
       });
       
@@ -98,7 +81,7 @@ export default function SearchTab({ lang, user, setActiveTab }: SearchTabProps) 
 
   const clearSearch = () => {
     setSearchTerm("");
-    setResults({ notes: [], projects: [], jobs: [], finance: [] });
+    setResults({ projects: [], finance: [] });
     searchInputRef.current?.focus();
   };
 
@@ -119,7 +102,6 @@ export default function SearchTab({ lang, user, setActiveTab }: SearchTabProps) 
             <div 
               key={i} 
               onClick={() => {
-                if (type === 'note') setActiveTab('notes');
                 if (type === 'project') setActiveTab('projects');
               }}
               className="group p-3 rounded-xl bg-surface-primary border border-border-primary hover:border-indigo-500/30 shadow-sm cursor-pointer transition-all flex items-center justify-between"
@@ -165,7 +147,7 @@ export default function SearchTab({ lang, user, setActiveTab }: SearchTabProps) 
             value={searchTerm}
             onChange={(e) => handleSearch(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder={isRtl ? "البحث في الوظائف، المشاريع، والملاحظات..." : "Search jobs, projects, notes..."}
+            placeholder={isRtl ? "البحث في المشاريع..." : "Search projects..."}
             className="block w-full bg-bg-secondary border-2 border-transparent focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 rounded-2xl py-3 pl-12 pr-10 rtl:pl-10 rtl:pr-12 text-sm text-text-primary transition-all shadow-sm placeholder-slate-400"
           />
           {searchTerm && (
@@ -214,7 +196,7 @@ export default function SearchTab({ lang, user, setActiveTab }: SearchTabProps) 
                 {isRtl ? "مقترحات البحث" : "Suggested searches"}
               </h3>
               <div className="grid grid-cols-2 gap-3">
-                {["Software Engineer", "FinTech", "Marketing ROI", "Data Analyst"].map((term, i) => (
+                {["FinTech", "Marketing ROI", "Data Analyst", "Budget Planner"].map((term, i) => (
                   <button
                     key={i}
                     onClick={() => executeSearch(term)}
@@ -234,9 +216,8 @@ export default function SearchTab({ lang, user, setActiveTab }: SearchTabProps) 
           <div className="animate-in fade-in duration-300">
             {hasResults ? (
               <div className="space-y-2">
-                {renderSection(t.jobsResults || "Jobs", results.jobs, "job", <Briefcase className="w-4 h-4" />)}
+
                 {renderSection(t.projectsResults || "Projects", results.projects, "project", <Rocket className="w-4 h-4" />)}
-                {renderSection(t.notesResults || "Notes", results.notes, "note", <FileText className="w-4 h-4" />)}
                 {renderSection(t.financeResults || "Financial Insights", results.finance, "finance", <PieChart className="w-4 h-4" />)}
               </div>
             ) : !isSearching ? (

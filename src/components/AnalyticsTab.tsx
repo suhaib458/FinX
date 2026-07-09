@@ -80,28 +80,200 @@ const AnalyticsTab = ({ lang, user, userRole }: AnalyticsTabProps) => {
     }
   };
 
-  const handleDownload = (report: AnalyticsReport) => {
+  const handleDownload = async (report: AnalyticsReport) => {
     if (!report || (!report.metrics && !report.summary)) {
       showToast(isRtl ? "بيانات التقرير غير متوفرة للتنزيل" : "Report data is unavailable for download");
       return;
     }
     
+    // Safely parse date for filename and fallback
+    let dateStr = new Date().toISOString().split('T')[0];
     try {
-      const data = JSON.stringify(report, null, 2);
-      const blob = new Blob([data], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      const date = new Date(report.createdAt).toISOString().split('T')[0];
-      const type = report.reportType.charAt(0).toUpperCase() + report.reportType.slice(1);
-      a.download = `FinX_${type}_Report_${date}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      showToast(isRtl ? "تم تنزيل التقرير" : "Report downloaded successfully");
-    } catch (err) {
-      showToast(isRtl ? "حدث خطأ أثناء التنزيل" : "Error downloading report");
+      if (report.createdAt) {
+        if (typeof (report.createdAt as any).toDate === 'function') {
+          dateStr = (report.createdAt as any).toDate().toISOString().split('T')[0];
+        } else {
+          const parsedDate = new Date(report.createdAt);
+          if (!isNaN(parsedDate.getTime())) {
+            dateStr = parsedDate.toISOString().split('T')[0];
+          }
+        }
+      }
+    } catch (dateErr) {
+      console.warn("Date parsing fallback used for PDF filename", dateErr);
+    }
+
+    const type = report.reportType ? (report.reportType.charAt(0).toUpperCase() + report.reportType.slice(1)) : "Custom";
+    const filename = `FinX_${type}_Report_${dateStr}.pdf`;
+
+    showToast(isRtl ? "جاري إنشاء ملف PDF..." : "Generating PDF...");
+
+    let jsPDFClass: any;
+    try {
+      const jspdfModule: any = await import("jspdf");
+      jsPDFClass = jspdfModule.jsPDF || (jspdfModule.default && jspdfModule.default.jsPDF) || jspdfModule.default;
+    } catch (importErr) {
+      console.error("Failed to import jsPDF:", importErr);
+      showToast(isRtl ? "تعذر إنشاء التقرير حاليًا، حاول مرة أخرى." : "Could not generate the report right now. Please try again.");
+      return;
+    }
+    
+    try {
+      const html2canvasModule: any = await import("html2canvas");
+      const html2canvasFn = html2canvasModule.default || html2canvasModule;
+
+      const cardElement = document.getElementById(`report-card-${report.id}`);
+      if (!cardElement) throw new Error("Card element not found in DOM");
+
+      const clone = cardElement.cloneNode(true) as HTMLElement;
+      clone.style.width = "800px";
+      clone.style.padding = "40px";
+      clone.style.background = "#ffffff";
+      clone.style.color = "#0f172a";
+      clone.style.borderRadius = "0";
+      clone.style.border = "none";
+      
+      // Strip dark mode classes to ensure text is visible on white background
+      clone.innerHTML = clone.innerHTML.replace(/dark:[^\s"']+/g, "");
+
+      // Remove action buttons from the clone
+      const buttonsDiv = clone.querySelector('.action-buttons');
+      if (buttonsDiv) buttonsDiv.remove();
+
+      // Add Header with Logo/Title
+      const header = document.createElement("div");
+      header.innerHTML = `
+        <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 30px; ${isRtl ? 'flex-direction: row-reverse;' : ''}">
+          <div style="width: 40px; height: 40px; background: #4F46E5; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: white; font-weight: bold; font-size: 20px;">F</div>
+          <h1 style="font-size: 28px; font-weight: 900; color: #1e1b4b; margin: 0;">FinX</h1>
+        </div>
+      `;
+      clone.insertBefore(header, clone.firstChild);
+
+      clone.setAttribute("dir", isRtl ? "rtl" : "ltr");
+      clone.style.position = "absolute";
+      clone.style.left = "-9999px";
+      document.body.appendChild(clone);
+
+      const canvas = await html2canvasFn(clone, { 
+        scale: 2, 
+        backgroundColor: "#ffffff",
+        logging: false
+      });
+      
+      document.body.removeChild(clone);
+
+      if (canvas.width === 0 || canvas.height === 0) {
+        throw new Error("Canvas rendering resulted in 0 width/height");
+      }
+
+      const imgData = canvas.toDataURL("image/jpeg", 1.0);
+      const pdf = new jsPDFClass({
+        orientation: "portrait",
+        unit: "pt",
+        format: "a4"
+      });
+
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+      
+      pdf.addImage(imgData, "JPEG", 0, 0, pdfWidth, pdfHeight);
+      pdf.save(filename);
+      
+      showToast(isRtl ? "تم تنزيل التقرير بنجاح كملف PDF" : "Report downloaded successfully as PDF");
+    } catch (visualErr) {
+      console.error("Visual PDF Generation failed, attempting fallback:", visualErr instanceof Error ? visualErr.message : String(visualErr));
+      
+      try {
+        const pdf = new jsPDFClass({
+          orientation: "portrait",
+          unit: "pt",
+          format: "a4"
+        });
+
+        const safeVal = (v: any) => (v !== undefined && v !== null && v !== "") ? String(v) : "0";
+
+        pdf.setFontSize(24);
+        pdf.text("FinX Report", 40, 60);
+
+        pdf.setFontSize(14);
+        pdf.text(`Report Type: ${type} Report`, 40, 90);
+        pdf.text(`Date: ${dateStr}`, 40, 110);
+
+        pdf.setFontSize(12);
+        let yPos = 140;
+        
+        const metrics = report.metrics || {};
+
+        pdf.text("--- Key Metrics ---", 40, yPos);
+        yPos += 20;
+        pdf.text(`Health Score: ${safeVal(metrics.healthScore)}`, 40, yPos);
+        yPos += 20;
+        pdf.text(`Savings Rate: ${safeVal(metrics.savingsRate)}`, 40, yPos);
+        yPos += 20;
+        pdf.text(`Total Expenses: ${safeVal(metrics.expenses)}`, 40, yPos);
+        yPos += 20;
+        
+        if (metrics.income !== undefined) {
+          pdf.text(`Total Income: ${safeVal(metrics.income)}`, 40, yPos);
+          yPos += 20;
+        }
+        
+        yPos += 10;
+
+        if (report.summary) {
+          pdf.text("--- Summary ---", 40, yPos);
+          yPos += 20;
+          
+          const summaryLines = pdf.splitTextToSize(String(report.summary || "N/A"), 500);
+          pdf.text(summaryLines, 40, yPos);
+          yPos += (summaryLines.length * 15) + 10;
+        }
+
+        if (report.insights && report.insights.length > 0) {
+          if (yPos > 750) { pdf.addPage(); yPos = 40; }
+          pdf.text("--- Key Insights ---", 40, yPos);
+          yPos += 20;
+          
+          report.insights.forEach((ins: any) => {
+             const titleLines = pdf.splitTextToSize(`* ${ins.title || "Insight"}`, 500);
+             pdf.text(titleLines, 40, yPos);
+             yPos += (titleLines.length * 15);
+             
+             if (ins.desc) {
+               const descLines = pdf.splitTextToSize(`  ${ins.desc}`, 500);
+               pdf.text(descLines, 40, yPos);
+               yPos += (descLines.length * 15);
+             }
+             yPos += 5;
+             
+             if (yPos > 800) {
+                pdf.addPage();
+                yPos = 40;
+             }
+          });
+        }
+        
+        const recs = (report as any).recommendations;
+        if (recs && Array.isArray(recs) && recs.length > 0) {
+          if (yPos > 750) { pdf.addPage(); yPos = 40; }
+          pdf.text("--- Recommendations ---", 40, yPos);
+          yPos += 20;
+          recs.forEach((rec: any) => {
+             const recLines = pdf.splitTextToSize(`* ${rec.title || String(rec)}`, 500);
+             pdf.text(recLines, 40, yPos);
+             yPos += (recLines.length * 15) + 5;
+             if (yPos > 800) { pdf.addPage(); yPos = 40; }
+          });
+        }
+
+        pdf.save(filename);
+        showToast(isRtl ? "تم تنزيل التقرير بنجاح كملف PDF" : "Report downloaded successfully as PDF");
+
+      } catch (fallbackErr) {
+        console.error("Fallback PDF Generation failed:", fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr));
+        showToast(isRtl ? "تعذر إنشاء التقرير حاليًا، حاول مرة أخرى." : "Could not generate the report right now. Please try again.");
+      }
     }
   };
 
@@ -125,7 +297,7 @@ const AnalyticsTab = ({ lang, user, userRole }: AnalyticsTabProps) => {
 
   const renderReportCard = (report: AnalyticsReport) => {
     return (
-      <div key={report.id} className="bg-surface-primary border border-border-primary rounded-2xl p-5 mb-4 shadow-sm hover:shadow-md transition-shadow">
+      <div id={`report-card-${report.id}`} key={report.id} className="bg-surface-primary border border-border-primary rounded-2xl p-5 mb-4 shadow-sm hover:shadow-md transition-shadow">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 flex items-center justify-center">
@@ -140,7 +312,7 @@ const AnalyticsTab = ({ lang, user, userRole }: AnalyticsTabProps) => {
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="action-buttons flex items-center gap-2">
             <button onClick={() => handleDownload(report)} className="p-2 text-text-secondary hover:text-indigo-600 transition-colors bg-bg-secondary hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
               <Download className="w-4 h-4" />
             </button>

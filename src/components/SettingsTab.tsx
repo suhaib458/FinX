@@ -31,8 +31,6 @@ import { collection, getDocs } from "firebase/firestore";
 import ProfilePhotoManager from "./ProfilePhotoManager";
 import PhoneNumberManager from "./PhoneNumberManager";
 import AccountLinkingManager from "./AccountLinkingManager";
-import SubscriptionModal from "./SubscriptionModal";
-import { UserSubscription, getUserSubscription } from "../lib/subscription";
 import { ActiveCard, Transaction } from "../types";
 
 interface SettingsTabProps {
@@ -41,16 +39,7 @@ interface SettingsTabProps {
   onResetOnboarding: () => void;
   onLogout?: () => void;
   onNavigateRewards?: () => void;
-  onNavigateNotes?: () => void;
-  onNavigateCareerProfile?: () => void;
-  onNavigateInterviewSimulator?: () => void;
-  onNavigateProjects?: () => void;
-  onNavigateNotifications?: () => void;
-  onNavigateCoach?: () => void;
-  activeCard?: ActiveCard | null;
-  onSaveCard?: (cardData: ActiveCard) => void;
   onAddTransaction?: (tx: Transaction) => void;
-  onSubscriptionSuccess?: () => void;
 }
 
 export default function SettingsTab({
@@ -59,16 +48,7 @@ export default function SettingsTab({
   onResetOnboarding,
   onLogout,
   onNavigateRewards,
-  onNavigateNotes,
-  onNavigateCareerProfile,
-  onNavigateInterviewSimulator,
-  onNavigateProjects,
-  onNavigateNotifications,
-  onNavigateCoach,
-  activeCard,
-  onSaveCard,
-  onAddTransaction,
-  onSubscriptionSuccess
+  onAddTransaction
 }: SettingsTabProps) {
   const t = translations[lang];
   const isRtl = lang === "ar";
@@ -76,8 +56,6 @@ export default function SettingsTab({
   const { isSupported, registerPasskey } = useWebAuthn();
   const [hasPasskey, setHasPasskey] = useState(false);
   const [message, setMessage] = useState("");
-  const [showSubscription, setShowSubscription] = useState(false);
-  const [subscription, setSubscription] = useState<UserSubscription>({ plan: "free" });
   const [isDarkMode, setIsDarkMode] = useState(
     typeof document !== "undefined" ? document.documentElement.classList.contains("dark") : false
   );
@@ -92,7 +70,6 @@ export default function SettingsTab({
             setHasPasskey(true);
           }
         } catch(e) {}
-        getUserSubscription(auth.currentUser.uid).then(setSubscription);
       }
     };
     checkPasskeys();
@@ -173,34 +150,6 @@ export default function SettingsTab({
         </h2>
       </div>
 
-      {/* Subscription Plan Management */}
-      <div 
-        className="rounded-3xl p-6 bg-gradient-to-r from-indigo-600 to-blue-600 dark:from-indigo-900 dark:to-blue-900 text-white cursor-pointer hover:opacity-95 transition-opacity relative overflow-hidden group shadow-lg shadow-indigo-600/20"
-        onClick={() => setShowSubscription(true)}
-      >
-        <div className="absolute -right-10 -top-10 w-32 h-32 bg-white/10 rounded-full blur-2xl group-hover:bg-white/20 transition-all"></div>
-        <div className="flex items-center justify-between relative z-10">
-          <div>
-            <h4 className="text-base font-bold flex items-center gap-2 mb-2">
-              <CreditCard className="w-5 h-5" />
-              {isRtl ? "باقة الاشتراك والمزايا" : "Subscription Plan & Perks"}
-            </h4>
-            <div className="flex items-center gap-3">
-              <span className={`text-xs px-2.5 py-1 rounded-full flex items-center gap-1.5 font-bold bg-white/20 text-white`}>
-                {subscription.plan === 'elite' && <Star className="w-3.5 h-3.5 fill-current" />}
-                {subscription.plan.toUpperCase()}
-              </span>
-              <span className="text-xs text-indigo-100 font-medium hidden sm:block">
-                {isRtl ? "انقر للترقية وإدارة الباقة" : "Tap to manage or upgrade"}
-              </span>
-            </div>
-          </div>
-          <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center group-hover:translate-x-1 transition-transform border border-white/20">
-            <ChevronRight className={`w-5 h-5 ${isRtl ? 'rotate-180' : ''}`} />
-          </div>
-        </div>
-      </div>
-
       {/* 1. Identity & Profile */}
       <section className="space-y-4">
         <h3 className="text-xs font-bold text-text-secondary uppercase tracking-wider px-2">
@@ -208,40 +157,6 @@ export default function SettingsTab({
         </h3>
         <ProfilePhotoManager lang={lang} />
         <PhoneNumberManager lang={lang} />
-      </section>
-
-      {/* 2. Advanced Tools (FinX Universe) */}
-      <section className="space-y-4">
-         <h3 className="text-xs font-bold text-text-secondary uppercase tracking-wider px-2 flex items-center gap-2">
-          <Cpu className="w-4 h-4" />
-          {isRtl ? "أدوات FinX الذكية" : "FinX Smart Tools"}
-        </h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <NavItem 
-            icon={Bot} 
-            title={isRtl ? "المستشار المالي & تحليل الكشوفات" : "Smart Advisor & Statement Analytics"} 
-            description={isRtl ? "تحليل الكشوفات والتخطيط المالي" : "Analyze statements & get financial planning"}
-            onClick={onNavigateCoach}
-          />
-          <NavItem 
-            icon={Briefcase} 
-            title={isRtl ? "الملف المهني & تحليل السيرة" : "Career Profile & CV Analysis"} 
-            description={isRtl ? "إدارة المهارات والتقديم للوظائف" : "Manage skills and apply for jobs"}
-            onClick={onNavigateCareerProfile}
-          />
-          <NavItem 
-            icon={Users} 
-            title={isRtl ? "محاكي المقابلات بالذكاء الاصطناعي" : "AI Interview Simulator"} 
-            description={isRtl ? "استعد لمقابلات العمل بتقييم فوري" : "Prep for job interviews with instant feedback"}
-            onClick={onNavigateInterviewSimulator}
-          />
-          <NavItem 
-            icon={NotebookText} 
-            title={t.notes || "Notes"} 
-            description={isRtl ? "مذكراتك المالية مع المساعد الذكي" : "Your financial notes with the coach"}
-            onClick={onNavigateNotes}
-          />
-        </div>
       </section>
 
       {/* 4. Appearance & Language */}
@@ -405,24 +320,6 @@ export default function SettingsTab({
         )}
       </section>
 
-      {/* Subscription Modal wrapper */}
-      {showSubscription && (
-        <SubscriptionModal
-          lang={lang}
-          onClose={() => setShowSubscription(false)}
-          activeCard={activeCard}
-          onSaveCard={onSaveCard}
-          onAddTransaction={onAddTransaction}
-          onSubscriptionSuccess={() => {
-            if (auth.currentUser) {
-              getUserSubscription(auth.currentUser.uid).then((sub) => {
-                setSubscription(sub);
-              });
-            }
-            if (onSubscriptionSuccess) onSubscriptionSuccess();
-          }}
-        />
-      )}
     </div>
   );
 }
