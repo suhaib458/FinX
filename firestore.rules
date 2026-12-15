@@ -50,8 +50,13 @@ service cloud.firestore {
       
       match /settings/{document} {
         allow read: if request.auth != null && request.auth.uid == uid;
-        allow create: if request.auth != null && request.auth.uid == uid && (document != 'smsPreferences' || request.resource.data.verified == false);
-        allow update: if request.auth != null && request.auth.uid == uid && (document != 'smsPreferences' || (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['verified']) || request.resource.data.verified == false));
+        allow create: if request.auth != null && request.auth.uid == uid && (document != 'smsPreferences' || (request.resource.data.verified == false && !request.resource.data.keys().hasAny(['verifiedAt', 'provider'])));
+        allow update: if request.auth != null && request.auth.uid == uid && (
+          document != 'smsPreferences' ||
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['verified', 'phoneNumber', 'verifiedAt', 'provider']) ||
+          (request.resource.data.verified == false &&
+           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['verifiedAt', 'provider']))
+        );
         allow delete: if request.auth != null && request.auth.uid == uid;
       }
       match /notes/{noteId} {
