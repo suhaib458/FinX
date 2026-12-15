@@ -4,7 +4,7 @@ permissions:
   contents: read
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -16,6 +16,9 @@ jobs:
       - run: npm run build:vercel
       - run: npm run test:security
       - run: npm run lint
+      - name: Audit production dependencies
+        run: npm audit --omit=dev
+        continue-on-error: true
       - run: npm install --no-save --package-lock=false playwright@1.56.1
       - run: npx playwright install --with-deps chromium
       - run: node tests/responsive.mjs
