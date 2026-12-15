@@ -65,5 +65,9 @@
   },
   "engines": {
     "node": "22.x"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "1.14.7",
+    "qs": "6.17.2"
   }
 }
