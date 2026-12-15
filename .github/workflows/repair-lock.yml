@@ -1,0 +1,30 @@
+name: Repair dependency lock
+on:
+  push:
+    branches: [beta-dependency-audit]
+permissions:
+  contents: write
+jobs:
+  repair:
+    if: "!contains(github.event.head_commit.message, 'Repair dependency lock')"
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm audit fix --ignore-scripts || true
+      - run: npm ci
+      - run: node -e "require('firebase-admin/auth')"
+      - run: npm run build:vercel
+      - run: npm run test:security
+      - run: npm run lint
+      - run: npm audit --omit=dev
+        continue-on-error: true
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          git diff --cached --quiet || git commit -m "Repair dependency lock"
+          git push
