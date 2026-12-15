@@ -12,6 +12,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: node -e "require('firebase-admin/auth')"
       - run: npm run build:vercel
       - run: npm run test:security
       - run: npm run lint
