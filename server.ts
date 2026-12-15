@@ -4,10 +4,11 @@ import { z } from "zod";
 import Stripe from "stripe";
 import twilio from "twilio";
 import path from "path";
-import { createServer as createViteServer } from "vite";
+
 import { GoogleGenAI, Type } from "@google/genai";
 import dotenv from "dotenv";
-import * as admin from 'firebase-admin';
+import { getApps, getApp, initializeApp, cert } from 'firebase-admin/app';
+import firebaseConfig from './firebase-applet-config.json';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import fs from 'fs';
@@ -16,14 +17,6 @@ import {
   verifyRegistrationResponse,
   generateAuthenticationOptions,
   verifyAuthenticationResponse
-} from '@simplewebauthn/server';
-import {
-  GenerateRegistrationOptionsOpts,
-  GenerateAuthenticationOptionsOpts,
-  VerifyRegistrationResponseOpts,
-  VerifyAuthenticationResponseOpts,
-  VerifiedRegistrationResponse,
-  VerifiedAuthenticationResponse
 } from '@simplewebauthn/server';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
@@ -51,74 +44,24 @@ let adminApp: any;
 let adminDb: FirebaseFirestore.Firestore | null = null;
 let adminAuth: any | null = null;
 
+// Firebase Admin is optional at startup. Protected routes fail closed until configured.
 try {
-  let hasValidCredentials = false;
-  let credential;
-
-  // 1. Prefer environment variables for individual Firebase credentials in production
   if (process.env.FIREBASE_PROJECT_ID && process.env.FIREBASE_CLIENT_EMAIL && process.env.FIREBASE_PRIVATE_KEY) {
-    credential = admin.cert({
+    const config = firebaseConfig;
+    if (config.projectId !== process.env.FIREBASE_PROJECT_ID) throw new Error('Firebase project mismatch');
+    adminApp = getApps().length ? getApp() : initializeApp({
       projectId: process.env.FIREBASE_PROJECT_ID,
-      clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-      privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n'),
+      credential: cert({
+        projectId: process.env.FIREBASE_PROJECT_ID,
+        clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
+        privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n')
+      })
     });
-    hasValidCredentials = true;
-    console.log("Firebase Admin initialized via FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, and FIREBASE_PRIVATE_KEY");
+    adminDb = getFirestore(adminApp, config.firestoreDatabaseId || '(default)');
+    adminAuth = getAuth(adminApp);
   }
-  // 2. Fallback to GOOGLE_APPLICATION_CREDENTIALS for local development
-  else if (process.env.GOOGLE_APPLICATION_CREDENTIALS) {
-    if (fs.existsSync(process.env.GOOGLE_APPLICATION_CREDENTIALS)) {
-      hasValidCredentials = true;
-      console.log("Firebase Admin initialized via GOOGLE_APPLICATION_CREDENTIALS");
-    } else {
-      console.error(`[FATAL] GOOGLE_APPLICATION_CREDENTIALS path does not exist: ${process.env.GOOGLE_APPLICATION_CREDENTIALS}`);
-      process.exit(1);
-    }
-  }
-  // 3. Fallback to FIREBASE_SERVICE_ACCOUNT_KEY (legacy)
-  else if (process.env.FIREBASE_SERVICE_ACCOUNT_KEY) {
-    try {
-      const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_KEY);
-      credential = admin.cert(serviceAccount);
-      hasValidCredentials = true;
-      console.log("Firebase Admin initialized via FIREBASE_SERVICE_ACCOUNT_KEY (legacy)");
-    } catch (e) {
-      console.error("[FATAL] Failed to parse FIREBASE_SERVICE_ACCOUNT_KEY JSON. Ensure it is a valid JSON string without leaking secrets.");
-      process.exit(1);
-    }
-  }
-
-  if (!hasValidCredentials) {
-    if (process.env.FINX_ALLOW_LOCAL_AUTH_BYPASS === 'true') {
-      console.log("No Firebase credentials found. Skipping Firebase Admin initialization because FINX_ALLOW_LOCAL_AUTH_BYPASS=true.");
-    } else {
-      console.error("[FATAL] Missing Firebase Admin credentials. Provide FIREBASE_PROJECT_ID/CLIENT_EMAIL/PRIVATE_KEY or GOOGLE_APPLICATION_CREDENTIALS.");
-      process.exit(1);
-    }
-  } else {
-    const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-    if (fs.existsSync(configPath)) {
-      const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-      const appConfig: any = { projectId: config.projectId };
-      if (credential) appConfig.credential = credential;
-
-      adminApp = admin.initializeApp(appConfig);
-      adminDb = getFirestore(adminApp, config.firestoreDatabaseId || "ai-studio-902ce2b4-017e-462e-80cf-8eb047a66a1d");
-      adminAuth = getAuth(adminApp);
-      console.log("Firebase Admin Initialized from config");
-    } else {
-      const appConfig: any = {};
-      if (credential) appConfig.credential = credential;
-
-      adminApp = admin.initializeApp(appConfig);
-      adminDb = getFirestore(adminApp);
-      adminAuth = getAuth(adminApp);
-      console.log("Firebase Admin Initialized (default)");
-    }
-  }
-} catch (err) {
-  console.error("[FATAL] Error initializing Firebase Admin. Check your credential format.", err instanceof Error ? err.message : '');
-  process.exit(1);
+} catch {
+  console.error('Firebase Admin configuration is invalid; protected API routes are unavailable.');
 }
 
 // WebAuthn challenges are now securely stored in Firestore under adminDb.collection("webauthn_challenges")
@@ -280,6 +223,14 @@ What would you like to explore today?
   }
   return prefix + resText;
 }
+
+// Production AI calls must fail explicitly when the provider is unavailable.
+app.use(['/api/coach', '/api/coach-stream', '/api/coach-summary', '/api/parse-statement', '/api/parse-card', '/api/parse-sms', '/api/interview-generate', '/api/interview-score'], (req, res, next) => {
+  if (process.env.NODE_ENV === 'production' && !ai) {
+    return authenticate(req, res, () => res.status(503).json({ error: 'AI service is not configured.' }));
+  }
+  next();
+});
 
 // Auth Middleware
 async function authenticate(req: express.Request, res: express.Response, next: express.NextFunction) {
@@ -2624,6 +2575,7 @@ async function setupViteAndStatic() {
     console.log(
       "Starting in Development mode with Vite live assets middleware",
     );
+    const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
@@ -2655,4 +2607,8 @@ async function setupViteAndStatic() {
   });
 }
 
-setupViteAndStatic();
+export default app;
+
+if (!process.env.VERCEL && process.env.FINX_NO_LISTEN !== "true") {
+  setupViteAndStatic();
+}

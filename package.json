@@ -9,7 +9,9 @@
     "gcp-build": "npm run build",
     "start": "node dist-server/server.cjs",
     "clean": "rm -rf dist dist-server",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "build:vercel": "vite build",
+    "test:security": "node --import tsx --test tests/security.test.ts"
   },
   "dependencies": {
     "@floating-ui/react": "^0.27.19",
