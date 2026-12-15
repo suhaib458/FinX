@@ -13,8 +13,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm ci
-      - run: npm audit fix --ignore-scripts || true
+      - run: node scripts/repair-deps.cjs
+      - run: npm install --package-lock-only --ignore-scripts
       - run: npm ci
       - run: node -e "require('firebase-admin/auth')"
       - run: npm run build:vercel
@@ -26,5 +26,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add package.json package-lock.json
-          git diff --cached --quiet || git commit -m "Repair dependency lock"
+          git diff --cached --quiet || git commit -m "Repair dependency lock with targeted overrides"
           git push
